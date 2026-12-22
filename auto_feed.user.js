@@ -2,7 +2,7 @@
 // @name            Auto-Feed｜PT一键转种助手（重构版）
 // @name:en         Auto-Feed Refactored｜PT Cross-Site Torrent Assistant
 // @namespace       https://github.com/tomorrow505/auto_feed_js
-// @version         5.2.0
+// @version         5.2.1
 // @author          tomorrow505, Gawain
 // @description     原版 Auto-Feed（tomorrow505）的重构版。支持跨站一键转种、自动填写标题与简介、媒体信息和图片处理，并支持快速搜索与远程推送。
 // @description:en  A refactored version of the original Auto-Feed by tomorrow505. Supports cross-site torrent forwarding, automatic form filling, media information and image handling, quick search, and remote pushing.
@@ -84,6 +84,8 @@
 // @match           *://*.piggo.me/*
 // @match           *://qingwapt.com/*
 // @match           *://*.qingwapt.com/*
+// @match           *://qingwapt.org/*
+// @match           *://*.qingwapt.org/*
 // @match           *://ptlgs.org/*
 // @match           *://*.ptlgs.org/*
 // @match           *://zmpt.cc/*
@@ -146,8 +148,6 @@
 // @match           *://*.pt.itzmx.com/*
 // @match           *://itzmx.com/*
 // @match           *://*.itzmx.com/*
-// @match           *://joyhd.net/*
-// @match           *://*.joyhd.net/*
 // @match           *://oshen.win/*
 // @match           *://*.oshen.win/*
 // @match           *://pt.hdbd.us/*
@@ -182,22 +182,16 @@
 // @match           *://*.pt.sjtu.edu.cn/*
 // @match           *://resource.xidian.edu.cn/*
 // @match           *://*.resource.xidian.edu.cn/*
-// @match           *://raingfh.top/*
-// @match           *://*.raingfh.top/*
 // @match           *://pt.gtk.pw/*
 // @match           *://*.pt.gtk.pw/*
+// @match           *://ecustpt.eu.org/*
+// @match           *://*.ecustpt.eu.org/*
 // @match           *://pt.ecust.pp.ua/*
 // @match           *://*.pt.ecust.pp.ua/*
 // @match           *://pt.hdclone.top/*
 // @match           *://*.pt.hdclone.top/*
-// @match           *://pt.cdfile.org/*
-// @match           *://*.pt.cdfile.org/*
 // @match           *://hdbao.cc/*
 // @match           *://*.hdbao.cc/*
-// @match           *://ptlover.cc/*
-// @match           *://*.ptlover.cc/*
-// @match           *://devtracker.me/*
-// @match           *://*.devtracker.me/*
 // @match           *://tmpt.top/*
 // @match           *://*.tmpt.top/*
 // @match           *://dubhe.site/*
@@ -206,8 +200,6 @@
 // @match           *://*.cspt.top/*
 // @match           *://pt.xingyungept.org/*
 // @match           *://*.pt.xingyungept.org/*
-// @match           *://pt.ying.us.kg/*
-// @match           *://*.pt.ying.us.kg/*
 // @match           *://whax.net/*
 // @match           *://*.whax.net/*
 // @match           *://sewerpt.com/*
@@ -234,8 +226,8 @@
 // @match           *://*.longpt.org/*
 // @match           *://cangbao.ge/*
 // @match           *://*.cangbao.ge/*
-// @match           *://nex.jivon.de/*
-// @match           *://*.nex.jivon.de/*
+// @match           *://naturept.top/*
+// @match           *://*.naturept.top/*
 // @match           *://zrpt.cc/*
 // @match           *://*.zrpt.cc/*
 // @match           *://sbpt.link/*
@@ -270,12 +262,12 @@
 // @match           *://*.pt.muxuege.org/*
 // @match           *://u2.dmhy.org/*
 // @match           *://*.u2.dmhy.org/*
-// @match           *://hhanclub.top/*
-// @match           *://*.hhanclub.top/*
-// @match           *://hhan.club/*
-// @match           *://*.hhan.club/*
 // @match           *://hhanclub.net/*
 // @match           *://*.hhanclub.net/*
+// @match           *://hhan.club/*
+// @match           *://*.hhan.club/*
+// @match           *://hhanclub.top/*
+// @match           *://*.hhanclub.top/*
 // @match           *://greatposterwall.com/*
 // @match           *://*.greatposterwall.com/*
 // @match           *://secret-cinema.pw/*
@@ -338,12 +330,10 @@
 // @match           *://*.onlyencodes.cc/*
 // @match           *://darkland.top/*
 // @match           *://*.darkland.top/*
-// @match           *://reelflix.xyz/*
-// @match           *://*.reelflix.xyz/*
 // @match           *://reelflix.cc/*
 // @match           *://*.reelflix.cc/*
-// @match           *://fearnopeer.com/*
-// @match           *://*.fearnopeer.com/*
+// @match           *://reelflix.xyz/*
+// @match           *://*.reelflix.xyz/*
 // @match           *://hd-olimpo.club/*
 // @match           *://*.hd-olimpo.club/*
 // @match           *://hawke.uno/*
@@ -793,6 +783,9 @@ ${imgInfo}`;
     }
     function isUploadLikeUrl(url) {
       return /upload|offer|torrents\/create|torrents\/upload|torrent\/upload|torrents\/add|upload\.php|p_torrent\/video_upload|#\/torrent\/add|\/torrent\/add/i.test(url);
+    }
+    function hrefHasTorrentId(href, id) {
+      return !!id && new RegExp(`(?:[?&;][\\w-]*=|/)${id}(?!\\w)`, "i").test(href || "");
     }
     function dispatchFormEvents(el) {
       if (!el)
@@ -7932,6 +7925,8 @@ ${meta.subtitle || ""}`);
     function getMetaLabels(meta) {
       return meta.labelInfo || getLabel(labelSourceText(meta));
     }
+    const isSeasonPackTitle = (title) => /(?:^|[^A-Za-z0-9])S\d{1,4}(?!\d|[ ._-]?E\d)/i.test(title || "");
+    const isSeriesRelease = (meta) => meta.type === "剧集" || meta.type === "综艺" || /(?:^|[^A-Za-z0-9])(?:S\d{1,4}(?:[ ._-]?E\d{1,4})?|EP?\d{1,4})(?![A-Za-z0-9])/i.test(meta.title || "");
     const EUROPEAN_COUNTRIES = /* @__PURE__ */ new Set([
       "阿尔巴尼亚",
       "安道尔",
@@ -8093,9 +8088,8 @@ ${meta.fullMediaInfo || ""}`;
       const isAtmos = /Atmos/i.test(fullBlob);
       const isTrueHd = /True.?HD/i.test(fullBlob);
       const isRemuxName = /remux/i.test(title);
-      const isComplete = Boolean(labels.complete || /S\d+[^E]|complete/i.test(title) || /全\d+集/.test(smallDescr));
+      const isComplete = Boolean(labels.complete || isSeasonPackTitle(title) || /complete/i.test(title) || /全\d+集/.test(smallDescr));
       const hasEpisode = /E\d+/i.test(title);
-      const hasSeason = /S\d+/i.test(title);
       const ctx = {
         title,
         descr,
@@ -8143,7 +8137,7 @@ ${meta.fullMediaInfo || ""}`;
             }
             if (hasEpisode)
               typeKeys.push(`${meta.type}_ep`);
-            if (isComplete || hasSeason)
+            if (isComplete)
               typeKeys.push(`${meta.type}_pack`);
             typeKeys.push(meta.type);
           }
@@ -12993,171 +12987,6 @@ ${descrVal}`));
           "defaultValue": "1"
         }
       },
-      "JoyHD": {
-        "type": {
-          "selector": "type",
-          "map": {
-            "电影": {
-              "index": 1
-            },
-            "剧集": {
-              "index": 2
-            },
-            "动漫": {
-              "index": 4
-            },
-            "综艺": {
-              "index": 3
-            },
-            "纪录": {
-              "index": 7
-            },
-            "音乐": {
-              "index": 5
-            },
-            "体育": {
-              "index": 6
-            },
-            "MV": {
-              "index": 8
-            },
-            "软件": {
-              "index": 9
-            },
-            "游戏": {
-              "index": 10
-            },
-            "学习": {
-              "index": 11
-            },
-            "书籍": {
-              "index": 12
-            }
-          },
-          "defaultValue": {
-            "index": 12
-          }
-        },
-        "team": {
-          "selector": "team_sel",
-          "defaultValue": "13"
-        },
-        "sourceByType": {
-          "selector": "source_sel",
-          "map": {
-            "电影_UHD": {
-              "index": 5
-            },
-            "电影_Blu-ray": {
-              "index": 5
-            },
-            "电影_DVD": {
-              "index": 8
-            },
-            "电影_Remux": {
-              "index": 6
-            },
-            "电影_HDTV": {
-              "index": 9
-            },
-            "电影_WEB-DL": {
-              "index": 4
-            },
-            "电影_Encode_1080p": {
-              "index": 2
-            },
-            "电影_Encode_720p": {
-              "index": 1
-            },
-            "电影_Encode_4K": {
-              "index": 11
-            },
-            "电影_1080p": {
-              "index": 2
-            },
-            "电影_720p": {
-              "index": 1
-            },
-            "电影_4K": {
-              "index": 11
-            },
-            "剧集_大陆": {
-              "index": 2
-            },
-            "剧集_台湾": {
-              "index": 3
-            },
-            "剧集_香港": {
-              "index": 3
-            },
-            "剧集_港台": {
-              "index": 3
-            },
-            "剧集_欧美": {
-              "index": 4
-            },
-            "剧集_日本": {
-              "index": 5
-            },
-            "剧集_韩国": {
-              "index": 6
-            },
-            "综艺": {
-              "index": 2
-            },
-            "纪录": {
-              "index": 7
-            },
-            "动漫": {
-              "index": 2
-            },
-            "音乐": {
-              "index": 1
-            },
-            "体育": {
-              "index": 4
-            },
-            "学习": {
-              "index": 4
-            },
-            "软件": {
-              "index": 4
-            }
-          },
-          "titleOverrides": [
-            {
-              "pattern": "pad$|ipad",
-              "whenType": "电影",
-              "whenMedium": "Encode",
-              "value": {
-                "index": 12
-              }
-            },
-            {
-              "pattern": "10bit",
-              "flags": "",
-              "whenType": "电影",
-              "value": {
-                "index": 3
-              }
-            },
-            {
-              "pattern": "BDRIP",
-              "whenType": "电影",
-              "value": {
-                "index": 10
-              }
-            },
-            {
-              "pattern": "S\\d+[^E]|complete",
-              "whenType": "剧集",
-              "value": {
-                "index": 1
-              }
-            }
-          ]
-        }
-      },
       "Oshen": {
         "type": {
           "selector": "type",
@@ -14444,88 +14273,6 @@ ${descrVal}`));
           }
         }
       },
-      "雨": {
-        "type": {
-          "selector": "type",
-          "map": {
-            "电影": "401",
-            "剧集": "402",
-            "动漫": "405",
-            "综艺": "403",
-            "纪录": "404",
-            "音乐": "406",
-            "体育": "407",
-            "MV": "406",
-            "软件": "410",
-            "游戏": "410",
-            "学习": "410",
-            "书籍": "410"
-          }
-        },
-        "medium": {
-          "selector": "medium_sel[4]",
-          "map": {
-            "UHD": "1",
-            "Blu-ray": "1",
-            "Remux": "3",
-            "Encode": "7",
-            "WEB-DL": "10",
-            "HDTV": "5",
-            "DVD": "2",
-            "CD": "8"
-          }
-        },
-        "codec": {
-          "selector": "codec_sel[4]",
-          "map": {
-            "H265": "2",
-            "X265": "2",
-            "H264": "1",
-            "X264": "1",
-            "VC-1": "7",
-            "MPEG-2": "3",
-            "XVID": "5",
-            "AV1": "8"
-          }
-        },
-        "audio": {
-          "selector": "audiocodec_sel[4]",
-          "map": {
-            "Atmos": "8",
-            "DTS-X": "13",
-            "DTS-HDMA:X 7.1": "7",
-            "TrueHD": "8",
-            "DTS-HDMA": "7",
-            "DTS-HD": "7",
-            "DTS-HDHR": "7",
-            "DTS": "5",
-            "AC3": "6",
-            "AAC": "4",
-            "LPCM": "9",
-            "Flac": "1",
-            "APE": "2",
-            "WAV": "3",
-            "MP3": "4",
-            "M4A": "10",
-            "DDP": "6"
-          }
-        },
-        "standard": {
-          "selector": "standard_sel[4]",
-          "map": {
-            "8K": "8",
-            "4K": "7",
-            "1080p": "1",
-            "1080i": "2",
-            "720p": "3",
-            "SD": "4"
-          }
-        },
-        "team": {
-          "selector": "team_sel[4]",
-          "defaultValue": "21"
-        }
-      },
       "GTK": {
         "type": {
           "selector": "type",
@@ -14711,66 +14458,6 @@ ${descrVal}`));
           }
         }
       },
-      "CDFile": {
-        "type": {
-          "selector": "type",
-          "map": {
-            "电影": "401",
-            "剧集": "402",
-            "动漫": "405",
-            "综艺": "403",
-            "纪录": "404",
-            "音乐": "408",
-            "体育": "407",
-            "MV": "406",
-            "软件": "409",
-            "游戏": "409",
-            "学习": "409",
-            "书籍": "409"
-          }
-        },
-        "medium": {
-          "selector": "medium_sel[4]",
-          "map": {
-            "UHD": "1",
-            "Blu-ray": "1",
-            "Remux": "10",
-            "Encode": "10",
-            "WEB-DL": "10",
-            "HDTV": "10",
-            "DVD": "6",
-            "CD": "8"
-          }
-        },
-        "codec": {
-          "selector": "codec_sel[4]",
-          "map": {
-            "H265": "6",
-            "X265": "6",
-            "H264": "1",
-            "X264": "1",
-            "VC-1": "2",
-            "MPEG-2": "4",
-            "XVID": "3",
-            "AV1": "5"
-          }
-        },
-        "standard": {
-          "selector": "standard_sel[4]",
-          "map": {
-            "8K": "6",
-            "4K": "5",
-            "1080p": "1",
-            "1080i": "2",
-            "720p": "3",
-            "SD": "4"
-          }
-        },
-        "team": {
-          "selector": "team_sel[4]",
-          "defaultValue": "5"
-        }
-      },
       "HDBAO": {
         "type": {
           "selector": "type",
@@ -14857,175 +14544,6 @@ ${descrVal}`));
             "Flac": "15"
           },
           "defaultValue": "7"
-        }
-      },
-      "AFUN": {
-        "type": {
-          "selector": "type",
-          "map": {
-            "电影": "401",
-            "剧集": "402",
-            "动漫": "405",
-            "综艺": "414",
-            "纪录": "404",
-            "音乐": "408",
-            "体育": "407",
-            "MV": "406",
-            "软件": "409",
-            "游戏": "409",
-            "学习": "409",
-            "书籍": "409"
-          },
-          "defaultValue": "409"
-        },
-        "medium": {
-          "selector": "medium_sel[4]",
-          "map": {
-            "UHD": "1",
-            "Blu-ray": "1",
-            "Remux": "3",
-            "Encode": "7",
-            "WEB-DL": "10",
-            "HDTV": "5",
-            "DVD": "6",
-            "CD": "8"
-          },
-          "defaultValue": "8",
-          "titleOverrides": [
-            {
-              "pattern": "dvdrip",
-              "value": "6"
-            },
-            {
-              "pattern": "monibd|minibd",
-              "value": "4"
-            }
-          ]
-        },
-        "codec": {
-          "selector": "codec_sel[4]",
-          "map": {
-            "H265": "6",
-            "X265": "6",
-            "H264": "1",
-            "X264": "1",
-            "VC-1": "2",
-            "MPEG-2": "4",
-            "XVID": "3",
-            "AV1": "5"
-          },
-          "defaultValue": "5"
-        },
-        "standard": {
-          "selector": "standard_sel[4]",
-          "map": {
-            "8K": "6",
-            "4K": "5",
-            "1080p": "1",
-            "1080i": "2",
-            "720p": "3",
-            "SD": "4"
-          }
-        },
-        "source": {
-          "selector": "source_sel[4]",
-          "map": {
-            "大陆": "1",
-            "香港": "2",
-            "台湾": "3",
-            "港台": "2",
-            "欧美": "4",
-            "日本": "5",
-            "韩国": "6",
-            "印度": "7"
-          },
-          "defaultValue": "99"
-        },
-        "team": {
-          "selector": "team_sel[4]",
-          "defaultValue": "5"
-        }
-      },
-      "DevTracker": {
-        "type": {
-          "selector": "type",
-          "map": {
-            "电影": "401",
-            "剧集": "402",
-            "动漫": "405",
-            "综艺": "403",
-            "纪录": "404",
-            "音乐": "408",
-            "体育": "407",
-            "MV": "406",
-            "软件": "409",
-            "游戏": "409",
-            "学习": "409",
-            "书籍": "409"
-          }
-        },
-        "medium": {
-          "selector": "medium_sel[4]",
-          "map": {
-            "UHD": "1",
-            "Blu-ray": "1",
-            "Remux": "3",
-            "Encode": "7",
-            "WEB-DL": "10",
-            "HDTV": "5",
-            "DVD": "6",
-            "CD": "8"
-          }
-        },
-        "codec": {
-          "selector": "codec_sel[4]",
-          "map": {
-            "H265": "6",
-            "X265": "6",
-            "H264": "1",
-            "X264": "1",
-            "VC-1": "2",
-            "MPEG-2": "4",
-            "XVID": "5",
-            "AV1": "5"
-          }
-        },
-        "audio": {
-          "selector": "audiocodec_sel[4]",
-          "map": {
-            "Atmos": "8",
-            "DTS-X": "7",
-            "DTS-HDMA:X 7.1": "12",
-            "TrueHD": "9",
-            "DTS-HDMA": "12",
-            "DTS-HD": "12",
-            "DTS-HDHR": "12",
-            "DTS": "3",
-            "AC3": "10",
-            "AAC": "6",
-            "LPCM": "13",
-            "Flac": "1",
-            "APE": "2",
-            "WAV": "7",
-            "MP3": "4",
-            "M4A": "7",
-            "DDP": "11"
-          }
-        },
-        "standard": {
-          "selector": "standard_sel[4]",
-          "map": {
-            "8K": "6",
-            "4K": "5",
-            "1080p": "1",
-            "1080i": "1",
-            "720p": "2",
-            "SD": "4"
-          }
-        },
-        "team": {
-          "selector": "team_sel[4]",
-          "defaultValue": "5"
         }
       },
       "唐门": {
@@ -15343,66 +14861,6 @@ ${descrVal}`));
             "1080p": "3",
             "1080i": "3",
             "720p": "2",
-            "SD": "6"
-          }
-        },
-        "team": {
-          "selector": "team_sel[4]",
-          "defaultValue": "5"
-        }
-      },
-      "樱花": {
-        "type": {
-          "selector": "type",
-          "map": {
-            "电影": "401",
-            "剧集": "402",
-            "动漫": "405",
-            "综艺": "403",
-            "纪录": "404",
-            "音乐": "408",
-            "体育": "407",
-            "MV": "406",
-            "软件": "409",
-            "游戏": "409",
-            "学习": "409",
-            "书籍": "409"
-          }
-        },
-        "medium": {
-          "selector": "medium_sel[4]",
-          "map": {
-            "UHD": "1",
-            "Blu-ray": "2",
-            "Remux": "3",
-            "Encode": "7",
-            "WEB-DL": "4",
-            "HDTV": "5",
-            "DVD": "6",
-            "CD": "8"
-          }
-        },
-        "codec": {
-          "selector": "codec_sel[4]",
-          "map": {
-            "H265": "7",
-            "X265": "7",
-            "H264": "1",
-            "X264": "1",
-            "VC-1": "2",
-            "MPEG-2": "4",
-            "XVID": "5",
-            "AV1": "6"
-          }
-        },
-        "standard": {
-          "selector": "standard_sel[4]",
-          "map": {
-            "8K": "5",
-            "4K": "1",
-            "1080p": "2",
-            "1080i": "2",
-            "720p": "3",
             "SD": "6"
           }
         },
@@ -16465,66 +15923,6 @@ ${descrVal}`));
           "defaultValue": "1"
         }
       },
-      "未来幻境": {
-        "type": {
-          "selector": "type",
-          "map": {
-            "电影": "401",
-            "剧集": "402",
-            "动漫": "405",
-            "综艺": "403",
-            "纪录": "404",
-            "音乐": "0",
-            "体育": "0",
-            "MV": "0",
-            "软件": "0",
-            "游戏": "0",
-            "学习": "0",
-            "书籍": "0"
-          }
-        },
-        "medium": {
-          "selector": "medium_sel[4]",
-          "map": {
-            "UHD": "4",
-            "Blu-ray": "9",
-            "Remux": "6",
-            "Encode": "8",
-            "WEB-DL": "5",
-            "HDTV": "2",
-            "DVD": "3",
-            "CD": "2"
-          }
-        },
-        "codec": {
-          "selector": "codec_sel[4]",
-          "map": {
-            "H265": "6",
-            "X265": "6",
-            "H264": "1",
-            "X264": "1",
-            "VC-1": "2",
-            "MPEG-2": "4",
-            "XVID": "5",
-            "AV1": "5"
-          }
-        },
-        "standard": {
-          "selector": "standard_sel[4]",
-          "map": {
-            "8K": "5",
-            "4K": "6",
-            "1080p": "1",
-            "1080i": "2",
-            "720p": "3",
-            "SD": "4"
-          }
-        },
-        "team": {
-          "selector": "team_sel[4]",
-          "defaultValue": "5"
-        }
-      },
       "自然": {
         "medium": {
           "selector": "medium_sel[4]",
@@ -17459,7 +16857,7 @@ ${descrVal}`));
       makeChineseNexus("HDU", "https://pt.upxin.net/", ["pt.upxin.net", "pt.hdupt.com"], "好多油 (HDU)"),
       makeChineseNexus("HDVideo", "https://hdvideo.top/", ["hdvideo.top", "hdvideo.one"], "HDVideo"),
       makeChineseNexus("PigGo", "https://piggo.me/", ["piggo.me"], "猪猪网 (PigGo)"),
-      makeChineseNexus("QingWa", "https://qingwapt.com/", ["qingwapt.com"], "青蛙 (QingWa)"),
+      makeChineseNexus("QingWa", "https://www.qingwapt.com/", ["qingwapt.com", "qingwapt.org"], "青蛙 (QingWa)"),
       makeChineseNexus("PTLGS", "https://ptlgs.org/", ["ptlgs.org"], "劳改所 (PTLGS)"),
       makeChineseNexus("ZMPT", "https://zmpt.cc/", ["zmpt.cc"], "织梦 (ZMPT)"),
       makeChineseNexus("ICC", "https://www.icc2022.com/", ["icc2022.com"], "冰淇淋 (ICC)"),
@@ -17484,8 +16882,7 @@ ${descrVal}`));
       makeChineseNexus("Dragon", "https://www.dragonhd.xyz/", ["dragonhd.xyz"], "龙之家 (Dragon)"),
       makeChineseNexus("iloli", "https://share.ilolicon.com/", ["ilolicon.com", "xloli.cc"], "iloli"),
       makeChineseNexus("ITZMX", "https://pt.itzmx.com/", ["itzmx.com"], "ITZMX"),
-      makeChineseNexus("JoyHD", "https://www.joyhd.net/", ["joyhd.net"], "JoyHD"),
-      makeChineseNexus("Oshen", "http://www.oshen.win/", ["oshen.win"], "欧神 (Oshen)"),
+      makeChineseNexus("Oshen", "https://www.oshen.win/", ["oshen.win"], "欧神 (Oshen)"),
       makeChineseNexus("YDY", "https://pt.hdbd.us/", ["hdbd.us"], "伊甸园 (YDY)"),
       makeChineseNexus("UltraHD", "https://ultrahd.net/", ["ultrahd.net"], "UltraHD"),
       makeChineseNexus("麒麟", "https://www.hdkyl.in/", ["hdkyl.in"], "麒麟 (HDKylin)"),
@@ -17502,20 +16899,15 @@ ${descrVal}`));
       makeChineseNexus("NexusHD", "https://www.nexushd.org/", ["nexushd.org"], "NexusHD"),
       makeChineseNexus("PuTao", "https://pt.sjtu.edu.cn/", ["pt.sjtu.edu.cn"], "葡萄 (PuTao)"),
       makeChineseNexus("RS", "https://resource.xidian.edu.cn/", ["resource.xidian.edu.cn"], "睿思 (RS)"),
-      makeChineseNexus("雨", "https://raingfh.top/", ["raingfh.top"], "雨 (RainGFH)"),
       makeChineseNexus("GTK", "https://pt.gtk.pw/", ["pt.gtk.pw"], "GTK"),
-      makeChineseNexus("ECUST", "https://pt.ecust.pp.ua/", ["pt.ecust.pp.ua"], "华理 (ECUST)"),
+      makeChineseNexus("ECUST", "https://ecustpt.eu.org/", ["ecustpt.eu.org", "pt.ecust.pp.ua"], "华理 (ECUST)"),
       makeChineseNexus("HDClone", "https://pt.hdclone.top/", ["pt.hdclone.top"], "HDClone"),
-      makeChineseNexus("CDFile", "https://pt.cdfile.org/", ["pt.cdfile.org"], "CDFile"),
       makeChineseNexus("HDBAO", "https://hdbao.cc/", ["hdbao.cc"], "HDBAO"),
-      makeChineseNexus("AFUN", "https://www.ptlover.cc/", ["ptlover.cc"], "AFUN"),
-      makeChineseNexus("DevTracker", "https://www.devtracker.me/", ["devtracker.me"], "DevTracker"),
       makeChineseNexus("唐门", "https://tmpt.top/", ["tmpt.top"], "唐门 (TMPT)"),
       makeChineseNexus("天枢", "https://dubhe.site/", ["dubhe.site"], "天枢 (Dubhe)"),
       makeChineseNexus("财神", "https://cspt.top/", ["cspt.top"], "财神 (CSPT)"),
       makeChineseNexus("星陨阁", "https://pt.xingyungept.org/", ["pt.xingyungept.org"], "星陨阁"),
-      makeChineseNexus("樱花", "http://pt.ying.us.kg/", ["pt.ying.us.kg"], "樱花"),
-      makeChineseNexus("我好闲", "http://whax.net/", ["whax.net"], "我好闲"),
+      makeChineseNexus("我好闲", "https://whax.net/", ["whax.net"], "我好闲"),
       makeChineseNexus("下水道", "https://sewerpt.com/", ["sewerpt.com"], "下水道"),
       makeChineseNexus("柠檬不甜", "https://lemonhd.net/", ["lemonhd.net"], "柠檬不甜 (LemonHD)"),
       makeChineseNexus("RailgunPT", "https://bilibili.download/", ["bilibili.download"], "RailgunPT"),
@@ -17528,8 +16920,7 @@ ${descrVal}`));
       makeChineseNexus("ALing", "https://pt.aling.de/", ["pt.aling.de"], "ALing"),
       makeChineseNexus("LongPT", "https://longpt.org/", ["longpt.org"], "LongPT"),
       makeChineseNexus("藏宝阁", "https://cangbao.ge/", ["cangbao.ge"], "藏宝阁"),
-      makeChineseNexus("未来幻境", "https://nex.jivon.de/", ["nex.jivon.de"], "未来幻境"),
-      makeChineseNexus("自然", "http://zrpt.cc/", ["zrpt.cc"], "自然"),
+      makeChineseNexus("自然", "https://naturept.top/", ["naturept.top", "zrpt.cc"], "自然"),
       makeChineseNexus("SBPT", "https://sbpt.link/", ["sbpt.link"], "SBPT"),
       makeChineseNexus("YHPP", "https://www.yhpp.cc/", ["yhpp.cc"], "YHPP"),
       makeChineseNexus("52MOVIE", "https://www.52movie.top/", ["52movie.top"], "52MOVIE"),
@@ -17545,10 +16936,12 @@ ${descrVal}`));
       }),
       makeChineseNexus("GGPT", "https://www.gamegamept.com/", ["gamegamept.com"], "GGPT", { contentDomains: ["game"], nexusProfile: void 0 }),
       makeChineseNexus("杏林", "https://xingtan.one/", ["xingtan.one"], "杏林 (XingTan)", { nexusProfile: void 0 }),
-      makeChineseNexus("影", "https://star-space.net/", ["star-space.net"], "影 (StarSpace)"),
+      makeChineseNexus("影", "https://star-space.net/", ["star-space.net"], "影 (StarSpace)", {
+        uploadPath: "p_torrent/video_upload.php"
+      }),
       makeChineseNexus("慕雪阁", "https://pt.muxuege.org/", ["pt.muxuege.org"], "慕雪阁"),
       makeChineseNexus("U2", "https://u2.dmhy.org/", ["u2.dmhy.org"], "U2 动漫花园 (仅源站)", { contentDomains: ["anime"], capabilities: { source: true, target: false }, nexusProfile: void 0 }),
-      makeChineseNexus("HHClub", "https://hhanclub.top/", ["hhanclub.top", "hhan.club", "hhanclub.net"], "憨憨 (HHClub, 源站)", {
+      makeChineseNexus("HHClub", "https://hhanclub.net/", ["hhanclub.net", "hhan.club", "hhanclub.top"], "憨憨 (HHClub, 源站)", {
         capabilities: { source: true, target: false },
         nexusProfile: void 0
       })
@@ -17784,6 +17177,7 @@ ${descrVal}`));
         keywords: ["privatehd.to"],
         baseUrl: "https://privatehd.to/",
         uploadPath: "upload/movie",
+        tvUploadPath: "upload/tv",
         search: {
           imdb: "movies?search=&imdb={imdb}",
           name: "torrents?in=1&search={name}"
@@ -17809,19 +17203,11 @@ ${descrVal}`));
       {
         name: "ReelFliX",
         type: SiteType.Unit3DClassic,
-        keywords: ["reelflix.xyz", "reelflix.cc"],
-        baseUrl: "https://reelflix.xyz/",
-        mirrorUrl: "https://reelflix.cc/",
+        keywords: ["reelflix.cc", "reelflix.xyz"],
+        baseUrl: "https://reelflix.cc/",
+        mirrorUrl: "https://reelflix.xyz/",
         experimental: true,
         description: "ReelFliX"
-      },
-      {
-        name: "FNP",
-        type: SiteType.Unit3DClassic,
-        keywords: ["fearnopeer.com"],
-        baseUrl: "https://fearnopeer.com/",
-        experimental: true,
-        description: "FearNoPeer (FNP)"
       },
       {
         name: "HDOli",
@@ -17926,6 +17312,7 @@ ${descrVal}`));
         keywords: ["avistaz.to"],
         baseUrl: "https://avistaz.to/",
         uploadPath: "upload/movie",
+        tvUploadPath: "upload/tv",
         search: {
           imdb: "movies?search=&imdb={imdb}",
           name: "torrents?in=1&search={name}"
@@ -17938,6 +17325,7 @@ ${descrVal}`));
         keywords: ["cinemaz.to"],
         baseUrl: "https://cinemaz.to/",
         uploadPath: "upload/movie",
+        tvUploadPath: "upload/tv",
         experimental: true,
         search: {
           imdb: "movies?search=&imdb={imdb}",
@@ -18195,9 +17583,8 @@ ${descrVal}`));
       '<a href="https://redacted.sh/torrents.php?searchstr={search_name}" target="_blank">RED</a>',
       '<a href="https://kp.m-team.cc/browse?keyword={search_name}" target="_blank">MTeam</a>',
       '<a href="https://aither.cc/torrents?imdbId={imdbid}#page/1" target="_blank">Aither</a>',
-      '<a href="https://fearnopeer.com/torrents?imdbId={imdbid}#page/1" target="_blank">FNP</a>',
       '<a href="https://onlyencodes.cc/torrents?imdbId={imdbid}#page/1" target="_blank">OnlyEncodes</a>',
-      '<a href="https://reelflix.xyz/torrents?imdbId={imdbid}#page/1" target="_blank">ReelFliX</a>',
+      '<a href="https://reelflix.cc/torrents?imdbId={imdbid}#page/1" target="_blank">ReelFliX</a>',
       '<a href="https://monikadesign.uk/torrents?name={search_name}&imdbId={imdbno}&sortField=size" target="_blank">Monika</a>',
       '<a href="https://zhuque.in/torrent/search/{zhuque_payload}" target="_blank">ZHUQUE</a>',
       '<a href="https://www.agsvpt.com/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">AGSV</a>',
@@ -18217,7 +17604,6 @@ ${descrVal}`));
       '<a href="https://pt.upxin.net/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">HDU</a>',
       '<a href="https://www.hitpt.com/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">HITPT</a>',
       '<a href="https://hudbt.hust.edu.cn/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">HUDBT</a>',
-      '<a href="https://www.joyhd.net/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">JoyHD</a>',
       '<a href="https://nanyangpt.com/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">NanYang</a>',
       '<a href="https://www.nexushd.org/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">NexusHD</a>',
       '<a href="https://npupt.com/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">NPUPT</a>',
@@ -18243,6 +17629,24 @@ ${descrVal}`));
     const DEFAULT_QUICK_SEARCH_TEMPLATES = Array.from(
       /* @__PURE__ */ new Set([...LEGACY_DEFAULT_SEARCH_TEMPLATES, ...LEGACY_EXTENDED_SEARCH_TEMPLATES])
     );
+    const DEAD_QUICK_SEARCH_TEMPLATES = /* @__PURE__ */ new Map([
+      ['<a href="https://fearnopeer.com/torrents?imdbId={imdbid}#page/1" target="_blank">FNP</a>', null],
+      ['<a href="https://www.joyhd.net/torrents.php?incldead=0&spstate=0&inclbookmarked=0&search={imdbid}&search_area=4&search_mode=0" target="_blank">JoyHD</a>', null],
+      [
+        '<a href="https://reelflix.xyz/torrents?imdbId={imdbid}#page/1" target="_blank">ReelFliX</a>',
+        '<a href="https://reelflix.cc/torrents?imdbId={imdbid}#page/1" target="_blank">ReelFliX</a>'
+      ]
+    ]);
+    const migrateDeadQuickSearchTemplates = (lines) => {
+      if (!Array.isArray(lines))
+        return lines;
+      return lines.flatMap((line) => {
+        const fixed = DEAD_QUICK_SEARCH_TEMPLATES.get(String(line).trim());
+        if (fixed === void 0)
+          return [line];
+        return fixed === null ? [] : [fixed];
+      });
+    };
     const resolveSearchName = (meta) => {
       var _a;
       const searchNameRaw = getSearchName(meta.title || "", meta.type) || meta.title || "";
@@ -18455,7 +17859,7 @@ ${descrVal}`));
         HDT: false
       },
       uiLanguage: "zh",
-      schemaVersion: 2
+      schemaVersion: 3
     };
     class SettingsService {
       static migrate(settings) {
@@ -18482,6 +17886,10 @@ ${descrVal}`));
             }
           });
         }
+        if (prevSchema < 3) {
+          migrated.quickSearchList = migrateDeadQuickSearchTemplates(migrated.quickSearchList);
+          migrated.quickSearchPresets = migrateDeadQuickSearchTemplates(migrated.quickSearchPresets);
+        }
         const enabledSites = Array.from(enabledSet);
         const favoriteSites = Array.from(favoriteSet);
         const listQuickSearch = settings.showSearchOnList;
@@ -18491,7 +17899,7 @@ ${descrVal}`));
           HDT: (listQuickSearch == null ? void 0 : listQuickSearch.HDT) === void 0 ? DEFAULT_SETTINGS.showSearchOnList.HDT : !!listQuickSearch.HDT
         };
         const filterForwardTargetsByType = settings.filterForwardTargetsByType === void 0 ? DEFAULT_SETTINGS.filterForwardTargetsByType : !!settings.filterForwardTargetsByType;
-        return { ...migrated, enabledSites, favoriteSites, showSearchOnList, filterForwardTargetsByType, schemaVersion: 2 };
+        return { ...migrated, enabledSites, favoriteSites, showSearchOnList, filterForwardTargetsByType, schemaVersion: 3 };
       }
       static async load() {
         return new Promise((resolve) => {
@@ -18523,7 +17931,7 @@ ${descrVal}`));
         await GMAdapter.setValue(this.KEY, data);
         try {
           if (typeof window !== "undefined" && typeof CustomEvent !== "undefined") {
-            window.dispatchEvent(new CustomEvent("autofeed:settings-updated", { detail: normalized }));
+            window.dispatchEvent(new CustomEvent("autofeed:settings-updated"));
           }
         } catch {
         }
@@ -21062,10 +20470,10 @@ ${comparePicture}`;
         const imdbId = extractImdbId(imdbLink);
         let downloadLink = "";
         if (torrentId) {
-          downloadLink = $torrentBox.find(`a[href*="download&id=${torrentId}"]`).first().attr("href") || $torrentBox.find(`a[href*="download.php?id=${torrentId}"]`).first().attr("href") || "";
+          downloadLink = $torrentBox.find(`a[href*="download&id=${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || $torrentBox.find(`a[href*="download.php?id=${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || "";
         }
         if (!downloadLink) {
-          downloadLink = $$1(`a[href*="download&id=${torrentId}"]`).first().attr("href") || $$1(`a[href*="download.php?id=${torrentId}"]`).first().attr("href") || "";
+          downloadLink = $$1(`a[href*="download&id=${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || $$1(`a[href*="download.php?id=${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || "";
         }
         let torrentUrl = "";
         if (downloadLink) {
@@ -25465,7 +24873,7 @@ ${header}
             });
           }
           const findGazelleDownloadHref = (tid) => {
-            const exact = $$1(`a[href*="download&id=${tid}"]`).first().attr("href") || "";
+            const exact = $$1(`a[href*="download&id=${tid}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), tid)).first().attr("href") || "";
             if (exact)
               return exact;
             const anchors = Array.from(document.querySelectorAll('a[href*="action=download"]'));
@@ -26254,9 +25662,7 @@ ${meta.editionInfo || ""}`;
         albumDesc = htmlToBBCode(infoBody).trim();
         tracklist = (infoBody.textContent || "").trim();
       }
-      const downloadAnchor = torrentId ? document.querySelector(
-        `a[href*="action=download"][href*="id=${torrentId}"], a[href*="download&id=${torrentId}"]`
-      ) : null;
+      const downloadAnchor = torrentId ? Array.from(document.querySelectorAll('a[href*="action=download"], a[href*="download&id="]')).find((a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)) || null : null;
       const rowEl = (torrentId ? document.getElementById(`torrent${torrentId}`) : null) || (downloadAnchor == null ? void 0 : downloadAnchor.closest("tr")) || null;
       let formatText = "";
       if (rowEl) {
@@ -26363,7 +25769,7 @@ ${meta.editionInfo || ""}`;
       if (/原声|Soundtrack/i.test(rawH2) && !tags.some((t2) => /soundtrack|ost/i.test(t2))) {
         tags.push("soundtrack");
       }
-      const torrentHref = torrentId && $$1(`a[href*="action=download"][href*="id=${torrentId}"]`).first().attr("href") || torrentId && $$1(`a[href*="download&id=${torrentId}"]`).first().attr("href") || "";
+      const torrentHref = (downloadAnchor == null ? void 0 : downloadAnchor.getAttribute("href")) || "";
       const imdbUrl = matchLink("imdb", document.body.innerHTML) || "";
       const finalCover = unwrapOpsImageCacheUrl(cover);
       const finalAlbumDesc = unwrapOpsCacheInText(albumDesc);
@@ -26661,20 +26067,17 @@ ${finalAlbumDesc}
           海棠: "HTPT",
           杏林: "XINGTAN",
           影: "STARSPACE",
-          雨: "RAINGFH",
           红叶: "REDLEAVES",
           象岛: "VICOMO",
           唐门: "TMPT",
           天枢: "DUBHE",
           财神: "CSPT",
           星陨阁: "XINGYUNGE",
-          樱花: "YINGPT",
           我好闲: "WHAX",
           下水道: "SEWERPT",
           柠檬不甜: "LEMONHD",
           藏宝阁: "CANGBAO",
-          未来幻境: "JIVON",
-          自然: "ZRPT",
+          自然: "NATUREPT",
           慕雪阁: "MUXUEGE",
           好学: "HXPT",
           躺平: "TANGPT"
@@ -29498,7 +28901,7 @@ ${meta.fullMediaInfo || ""}`;
             browsecat = /S\d+[^E]/i.test(nameBlob) ? 502 : 501;
           }
           setSelectValue('select[name="browsecat"], #browsecat', browsecat);
-          if ((meta.type === "剧集" || meta.type === "动漫") && /S\d+[^E]/i.test(nameBlob)) {
+          if ((meta.type === "剧集" || meta.type === "动漫") && isSeasonPackTitle(nameBlob)) {
             checkInput('input[name="pack"], #pack', true);
           }
           let medium = 99;
@@ -31399,7 +30802,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
         const exact = $$1(`#torrent${torrentId}, #torrent_${torrentId}, #torrent_detail_${torrentId}`).first();
         if (exact.length)
           return exact;
-        const byLink = $$1(`a[href*="torrentid=${torrentId}"], a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"]`).first().closest("tr");
+        const byLink = $$1(`a[href*="torrentid=${torrentId}"], a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().closest("tr");
         if (byLink.length)
           return byLink;
       }
@@ -31501,7 +30904,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
           const name2 = (_b = (_a = meta.description.match(/complete.*?name.*?:\s*(.*)/i)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim();
           if (name2)
             meta.title = name2;
-          const download = row.find(`a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"], a[href*="download.php"][href*="${torrentId}"], a[href*="action=download"][href*="${torrentId}"]`).first().attr("href") || $$1(`a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"], a[href*="download.php"][href*="${torrentId}"], a[href*="action=download"][href*="${torrentId}"]`).first().attr("href") || "";
+          const download = row.find(`a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"], a[href*="download.php"][href*="${torrentId}"], a[href*="action=download"][href*="${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || $$1(`a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"], a[href*="download.php"][href*="${torrentId}"], a[href*="action=download"][href*="${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || "";
           if (download) {
             meta.torrentUrl = new URL(download, this.currentUrl).href;
           }
@@ -31924,7 +31327,7 @@ ${meta.synopsis || ""}`.replace(/\[\/?.+?\]/g, "");
         };
         applyHeaderFields();
         [300, 900, 1800].forEach((ms) => window.setTimeout(applyHeaderFields, ms));
-        if ((meta.title || "").match(/[^T]S\d+[^E]|complete/i)) {
+        if (isSeasonPackTitle(meta.title || "") || /complete/i.test(meta.title || "")) {
           setField('select[name="season"]', "true");
         }
         try {
@@ -32163,7 +31566,10 @@ ${mediainfo}
 [/quote]
 
 ` : ""}${imgBbcode}`.trim();
-        let torrentHref = (tid ? $$1(`a[href*="download&id=${tid}"]`).first().attr("href") : "") || $$1('a[href*="action=download"]').first().attr("href") || "";
+        let torrentHref = (
+          // Never fall back to another torrent's link when the page names a specific one.
+          $$1('a[href*="action=download"]').filter((_2, a2) => !tid || hrefHasTorrentId(a2.getAttribute("href"), tid)).first().attr("href") || ""
+        );
         let torrentUrl = "";
         if (torrentHref) {
           try {
@@ -33739,6 +33145,10 @@ ${mi}
       constructor(config, url) {
         super(config, url);
       }
+      // The default check reads NexusPHP field names, so it would refill over the user's edits here.
+      isFillComplete() {
+        return !!readFieldValue(["#form_item_title"]);
+      }
       isSourcePage(url) {
         return /^\/torrent\/(?:info|list)\/\d+/i.test(url.pathname || "");
       }
@@ -33844,6 +33254,10 @@ ${meta.description || ""}`.trim();
       constructor(config, url) {
         super(config, url);
       }
+      // The default check reads NexusPHP field names, so it would refill over the user's edits here.
+      isFillComplete() {
+        return !!readFieldValue(['input[id*="showName"]', 'input[name="showName"]']);
+      }
       isSourcePage(_url) {
         return false;
       }
@@ -33907,6 +33321,10 @@ ${meta.description || ""}`.trim();
       constructor(config, url) {
         super(config, url);
       }
+      // The default check reads NexusPHP field names, so it would refill over the user's edits here.
+      isFillComplete() {
+        return !!readFieldValue(["#torrent-title"]);
+      }
       isSourcePage(_url) {
         return false;
       }
@@ -33968,6 +33386,10 @@ ${meta.description || ""}`);
     const _HDCityEngine = class _HDCityEngine extends NexusPHPEngine {
       constructor(config, url) {
         super(config, url);
+      }
+      // The default check reads NexusPHP field names, so it would refill over the user's edits here.
+      isFillComplete() {
+        return !!readFieldValue(document.getElementById("bigname") ? ["#bigname"] : ["#name", 'input[name="name"]']);
       }
       async recoverForwardMeta() {
         if (!document.getElementById("bigname"))
@@ -36956,11 +36378,12 @@ ${rest}` : result.format;
         path = path.slice(1);
       return `${base}${path}`;
     };
-    const buildUploadUrl = (site, options) => {
+    const buildUploadUrl = (site, options, meta) => {
       const base = resolveBaseUrl(site, options);
       if (!base)
         return "#";
-      return joinUrl(base, site.uploadPath || defaultUploadPath(site.type));
+      const tvPath = meta && isSeriesRelease(meta) ? site.tvUploadPath : "";
+      return joinUrl(base, tvPath || site.uploadPath || defaultUploadPath(site.type));
     };
     const buildSearchUrl = (site, meta, options) => {
       const base = resolveBaseUrl(site, options);
@@ -37032,8 +36455,8 @@ ${rest}` : result.format;
       }
     };
     class ForwardLinkService {
-      static getUploadUrl(site, options) {
-        return buildUploadUrl(site, options);
+      static getUploadUrl(site, options, meta) {
+        return buildUploadUrl(site, options, meta);
       }
       static getSearchUrl(site, meta, options) {
         return buildSearchUrl(site, meta, options);
@@ -37045,7 +36468,7 @@ ${rest}` : result.format;
         if (site.groupUpload) {
           return resolveGazelleMovieUploadUrl(site, meta, options);
         }
-        return buildUploadUrl(site, options);
+        return buildUploadUrl(site, options, meta);
       }
     }
     class QuickLinkService {
@@ -38544,15 +37967,12 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
         if (hostEl.__autofeedSettingsListener) {
           window.removeEventListener("autofeed:settings-updated", hostEl.__autofeedSettingsListener);
         }
-        const onSettingsUpdated = (ev) => {
+        const onSettingsUpdated = () => {
           if (!document.contains(hostEl)) {
             window.removeEventListener("autofeed:settings-updated", onSettingsUpdated);
             return;
           }
-          const nextSettings = ev.detail;
-          if (nextSettings) {
-            void renderForwardRow(container, meta, nextSettings);
-          }
+          void SettingsService.load().then((next) => renderForwardRow(container, meta, next));
         };
         hostEl.__autofeedSettingsListener = onSettingsUpdated;
         window.addEventListener("autofeed:settings-updated", onSettingsUpdated);
@@ -38605,7 +38025,7 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
           chdBaseUrl: settings.chdBaseUrl,
           tlBaseUrl: settings.tlBaseUrl,
           lang: settings.uiLanguage
-        });
+        }, meta);
         const searchUrl = ForwardLinkService.getSearchUrl(site, meta, {
           chdBaseUrl: settings.chdBaseUrl,
           tlBaseUrl: settings.tlBaseUrl,
@@ -40072,10 +39492,11 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
         } catch {
         }
         const notify = $$1(`<div id="autofeed-founddata-toast" style="position:fixed; bottom:10px; right:10px; z-index:99997; padding: 12px 14px; background: #4CAF50; color: white; border-radius: 5px; box-shadow: 0 2px 10px rgba(0,0,0,0.3); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 520px; pointer-events: auto; opacity:${toastOpacity};">
-        <span style="font-size: 12px;">${text("转发数据", "Forwarding data")}: <strong>${meta.title}</strong></span>
+        <span style="font-size: 12px;">${text("转发数据", "Forwarding data")}: <strong class="autofeed-toast-title"></strong></span>
         <button id="autofeed-fill-btn" style="background: white; color: #4CAF50; border: none; padding: 4px 8px; border-radius: 3px; cursor: pointer; font-weight: bold;">${text("重新填充", "Fill again")}</button>
         <button id="autofeed-close-btn" style="background: transparent; color: white; border: 1px solid white; padding: 4px 8px; border-radius: 3px; cursor: pointer;">${text("关闭", "Close")}</button>
       </div>`);
+        notify.find(".autofeed-toast-title").text(meta.title || "");
         $$1("body").append(notify);
         const { normalizeMeta: normalizeMeta2 } = await __vitePreload(() => Promise.resolve().then(() => normalize));
         const normalized = normalizeMeta2(meta, adapter.siteName);
@@ -41394,7 +40815,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                     ] }),
                     /* @__PURE__ */ u$1("div", { className: "af-row", children: [
                       /* @__PURE__ */ u$1("span", { className: "af-label", children: t2.version }),
-                      /* @__PURE__ */ u$1("span", { style: { color: "var(--af-text-secondary)" }, children: `v${typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.0"}` })
+                      /* @__PURE__ */ u$1("span", { style: { color: "var(--af-text-secondary)" }, children: `v${typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.1"}` })
                     ] })
                   ] }),
                   /* @__PURE__ */ u$1("div", { className: "af-card", children: [
@@ -42627,7 +42048,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
     };
     const name = "auto-feed-refactor";
     const author = "tomorrow505, Gawain";
-    const version = "5.2.0";
+    const version = "5.2.1";
     const type = "module";
     const scripts = {
       dev: "node scripts/dev-full.js --watch",
