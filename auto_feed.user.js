@@ -2,7 +2,7 @@
 // @name            Auto-Feed｜PT一键转种助手（重构版）
 // @name:en         Auto-Feed Refactored｜PT Cross-Site Torrent Assistant
 // @namespace       https://github.com/tomorrow505/auto_feed_js
-// @version         5.2.2
+// @version         5.2.3
 // @author          tomorrow505, Gawain
 // @description     原版 Auto-Feed（tomorrow505）的重构版。支持跨站一键转种、自动填写标题与简介、媒体信息和图片处理，并支持快速搜索与远程推送。
 // @description:en  A refactored version of the original Auto-Feed by tomorrow505. Supports cross-site torrent forwarding, automatic form filling, media information and image handling, quick search, and remote pushing.
@@ -438,6 +438,7 @@
     return value;
   };
   (function() {
+    var _a;
     (function detectScriptRel() {
       const relList = typeof document !== "undefined" && document.createElement("link").relList;
       return relList && relList.supports && relList.supports("modulepreload") ? "modulepreload" : "preload";
@@ -471,6 +472,9 @@
         clearAll: "取消全选",
         enabledSites: "启用转发 (来源)",
         favoriteSites: "常用站点 (目标)",
+        siteOrderHint: "按住站点拖动可调整顺序，转种栏按此顺序显示，保存后生效。",
+        siteOrderByName: "按名称排序",
+        siteOrderReset: "恢复默认顺序",
         listPageQuickSearch: "列表页快速搜索",
         globalSettings: "全局设置",
         clientConfigs: "客户端配置",
@@ -479,6 +483,14 @@
         askConfirmBeforePush: "推送前询问确认",
         addClient: "添加客户端",
         importJson: "导入 JSON",
+        backup: "备份与恢复",
+        exportSettings: "导出设置",
+        importSettings: "导入设置",
+        backupHelp: "换浏览器或重装脚本时，导出后再导入即可。文件里包含图床 Key、豆瓣 Cookie 和下载器密码，请不要发给别人。",
+        importInvalid: "这不是 Auto-Feed 的设置文件",
+        importSame: "文件里的设置和当前一样，不用导入",
+        importConfirm: "将覆盖以下设置：",
+        importSkippedLines: "条快速搜索的链接格式不对，不会导入",
         legacyImport: "从老版 Auto-Feed 导入",
         legacyImportHelp: "1. 在 Tampermonkey 里同时启用老版和新版脚本。\n2. 在任意种子页点老版转种栏里的「脚本设置」。\n3. 在打开的页面顶部点绿色的「导入到新版 Auto-Feed」。\n远程下载器请到「远程推送」里用「导入 JSON」选择原来的配置文件。",
         chdDomain: "CHD 域名",
@@ -553,6 +565,9 @@
         clearAll: "Clear All",
         enabledSites: "Enabled Sites (Source)",
         favoriteSites: "Favorite Sites (Target)",
+        siteOrderHint: "Hold and drag a site to reorder. The forwarding bar uses this order after you save.",
+        siteOrderByName: "Sort by name",
+        siteOrderReset: "Reset order",
         listPageQuickSearch: "List Page Quick Search",
         globalSettings: "Global Settings",
         clientConfigs: "Client Configs",
@@ -561,6 +576,14 @@
         askConfirmBeforePush: "Choose verification mode before sending",
         addClient: "Add Client",
         importJson: "Import JSON",
+        backup: "Backup and restore",
+        exportSettings: "Export settings",
+        importSettings: "Import settings",
+        backupHelp: "Export here, then import in another browser or after reinstalling. The file contains your image host keys, Douban cookie and download client passwords, so do not share it.",
+        importInvalid: "This is not an Auto-Feed settings file",
+        importSame: "The file matches your current settings. Nothing to import.",
+        importConfirm: "These settings will be replaced:",
+        importSkippedLines: "quick search lines have an unsupported link and will be left out",
         legacyImport: "Import from the original Auto-Feed",
         legacyImportHelp: '1. Enable both the original and the new script in Tampermonkey.\n2. On any torrent page, click 脚本设置 (script settings) in the original toolbar.\n3. Click the green "Import into the new Auto-Feed" button at the top of that page.\nFor remote clients, open Remote clients and use Import JSON with your original file.',
         chdDomain: "CHD Domain",
@@ -675,7 +698,7 @@
       return text;
     }
     function getMediainfoPictureFromDescr(descr, options) {
-      var _a, _b, _c, _d;
+      var _a2, _b, _c, _d;
       const info = {
         mediainfo: "",
         picInfo: ""
@@ -685,7 +708,7 @@
       const imgUrls = descr.match(/(\[url=.*?\])?\[img\].*?\[\/img\](\[\/url\])?/gi);
       let indexOfInfo = 0;
       if (descr.match(/◎译.{2,10}名|◎片.{2,10}名|片.{2,10}名/)) {
-        indexOfInfo = ((_a = descr.match(/◎译.{2,10}名|◎片.{2,10}名|片.{2,10}名/)) == null ? void 0 : _a.index) || 0;
+        indexOfInfo = ((_a2 = descr.match(/◎译.{2,10}名|◎片.{2,10}名|片.{2,10}名/)) == null ? void 0 : _a2.index) || 0;
       }
       try {
         if (imgUrls) {
@@ -752,8 +775,8 @@ ${imgInfo}`;
       const source = String(description || "");
       const info = getMediainfoPictureFromDescr(source, options);
       const screenshots = (info.picInfo.match(/\[img\](.*?)\[\/img\]/ig) || []).map((item) => {
-        var _a;
-        return ((_a = item.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _a[1]) || "";
+        var _a2;
+        return ((_a2 = item.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _a2[1]) || "";
       }).map((item) => item.trim()).filter(Boolean);
       let cleanDescription = source.replace(IMG_REGEX, "");
       if (info.mediainfo) {
@@ -767,9 +790,28 @@ ${imgInfo}`;
         description: cleanDescription
       };
     }
+    function getFullSizeImageUrl(url) {
+      let newUrl = url;
+      if (url.match(/(?:^|https?:\/\/)[ti]\.hdbits\.org\//i)) {
+        newUrl = newUrl.replace(/https?:\/\/t\.hdbits\.org\//i, "https://i.hdbits.org/").replace(/\.jpg(\?[^\s\]]*)?$/i, ".png$1");
+      } else if (url.match(/imgbox/)) {
+        newUrl = url.replace("thumbs2", "images2");
+        newUrl = newUrl.replace(/_t\.(png|jpg|jpeg|gif)(\?|$)/i, (_m, ext, tail) => `_o.${ext}${tail || ""}`);
+        newUrl = newUrl.replace("t.png", "o.png");
+      } else if (url.match(/pixhost/)) {
+        newUrl = url.replace("//t", "//img").replace("thumbs", "images");
+      } else if (url.match(/shewang.net|pterclub.net|img4k.net|img.hdhome.org|img.hdchina.org/)) {
+        newUrl = url.replace(/\.(?:th|md)\.(png|jpe?g|webp)/i, ".$1");
+      } else if (url.match(/beyondhd.co\/(images|cache)/)) {
+        newUrl = url.replace(/\.(?:th|md)\.(png|jpe?g|webp)/i, ".$1").replace("/t/", "/i/");
+      } else if (url.match(/tu.totheglory.im/)) {
+        newUrl = url.replace(/_thumb.png/, ".png");
+      }
+      return newUrl;
+    }
     function pageName(url) {
-      var _a;
-      return ((_a = (url.pathname || "").split("/").pop()) == null ? void 0 : _a.toLowerCase()) || "";
+      var _a2;
+      return ((_a2 = (url.pathname || "").split("/").pop()) == null ? void 0 : _a2.toLowerCase()) || "";
     }
     function isPage(url, ...names) {
       const current = pageName(url);
@@ -786,10 +828,47 @@ ${imgInfo}`;
       return isPage(url, "details.php", "detail.php") && hasIdQuery(url) || /\/torrents?\/\d+(?:[\/-]|$)/i.test(path) || /\/detail\/\d+(?:\/|$)/i.test(path);
     }
     function isUploadLikeUrl(url) {
-      return /upload|offer|torrents\/create|torrents\/upload|torrent\/upload|torrents\/add|upload\.php|p_torrent\/video_upload|#\/torrent\/add|\/torrent\/add/i.test(url);
+      return /upload(?!ed=)|offer|torrents\/create|torrents\/upload|torrent\/upload|torrents\/add|upload\.php|p_torrent\/video_upload|#\/torrent\/add|\/torrent\/add/i.test(url);
     }
     function hrefHasTorrentId(href, id) {
       return !!id && new RegExp(`(?:[?&;][\\w-]*=|/)${id}(?!\\w)`, "i").test(href || "");
+    }
+    function pickPublishedDownloadLink(links, pageUrl) {
+      var _a2, _b, _c, _d, _e;
+      const page = new URL(pageUrl);
+      const candidates = links.flatMap((link) => {
+        var _a3, _b2, _c2, _d2;
+        let url;
+        try {
+          url = new URL(link.href, page);
+        } catch {
+          return [];
+        }
+        const path = url.pathname;
+        const isDownload = /\/(?:download|down)\.php(?:\/|$)/i.test(path) || /\/dl\/\d+/i.test(path) || /\/(?:torrents?\/)?download\/(?:torrent\/)?[^/]*\d+/i.test(path) || /\.torrent$/i.test(path) || /^action=download$/i.test(((_a3 = url.search.match(/action=[^&]*/i)) == null ? void 0 : _a3[0]) || "") && /[?&]id=\d+/.test(url.search);
+        if (!isDownload || url.host !== page.host)
+          return [];
+        const id = Number(((_b2 = url.search.match(/[?&](?:torrent)?id=(\d+)/i)) == null ? void 0 : _b2[1]) || ((_c2 = path.match(/\/(\d+)(?=[./]|$)/)) == null ? void 0 : _c2[1]) || ((_d2 = path.match(/\.(\d+)$/)) == null ? void 0 : _d2[1]) || 0);
+        return [{ href: url.href, id }];
+      });
+      if (!candidates.length)
+        return null;
+      const torrentId = (_a2 = page.search.match(/[?&]torrentid=(\d+)/i)) == null ? void 0 : _a2[1];
+      if (torrentId)
+        return ((_b = candidates.find((c2) => c2.id === Number(torrentId))) == null ? void 0 : _b.href) || null;
+      const pageId = ((_c = page.search.match(/[?&]id=(\d+)/i)) == null ? void 0 : _c[1]) || ((_d = page.pathname.match(/(\d+)\/?$/)) == null ? void 0 : _d[1]) || ((_e = page.pathname.match(/\/torrents?\/(\d+)-/i)) == null ? void 0 : _e[1]);
+      const isGroup = /\/torrents\.php$/i.test(page.pathname);
+      if (isGroup && !pageId)
+        return null;
+      if (!isGroup && pageId) {
+        const own = candidates.find((c2) => c2.id === Number(pageId));
+        if (own)
+          return own.href;
+      }
+      if (isGroup)
+        return candidates.reduce((a2, b) => b.id > a2.id ? b : a2).href;
+      const unnamed = pageId ? candidates.filter((c2) => !c2.id) : candidates;
+      return new Set(unnamed.map((c2) => c2.href)).size === 1 ? unnamed[0].href : null;
     }
     function dispatchFormEvents(el) {
       if (!el)
@@ -804,11 +883,11 @@ ${imgInfo}`;
       }
     }
     function setFormValue(el, value, options) {
-      var _a;
+      var _a2;
       if (!el)
         return false;
       const force = (options == null ? void 0 : options.force) ?? true;
-      if (!force && ((_a = el.value) == null ? void 0 : _a.trim()))
+      if (!force && ((_a2 = el.value) == null ? void 0 : _a2.trim()))
         return false;
       el.value = value;
       dispatchFormEvents(el);
@@ -3684,7 +3763,7 @@ ${imgInfo}`;
         }
         var rhtml = /<|&#?\w+;/;
         function buildFragment(elems, context, scripts2, selection, ignored) {
-          var elem, tmp, tag, wrap, attached, j2, fragment = context.createDocumentFragment(), nodes = [], i2 = 0, l2 = elems.length;
+          var elem, tmp, tag, wrap2, attached, j2, fragment = context.createDocumentFragment(), nodes = [], i2 = 0, l2 = elems.length;
           for (; i2 < l2; i2++) {
             elem = elems[i2];
             if (elem || elem === 0) {
@@ -3695,9 +3774,9 @@ ${imgInfo}`;
               } else {
                 tmp = tmp || fragment.appendChild(context.createElement("div"));
                 tag = (rtagName.exec(elem) || ["", ""])[1].toLowerCase();
-                wrap = wrapMap[tag] || wrapMap._default;
-                tmp.innerHTML = wrap[1] + jQuery.htmlPrefilter(elem) + wrap[2];
-                j2 = wrap[0];
+                wrap2 = wrapMap[tag] || wrapMap._default;
+                tmp.innerHTML = wrap2[1] + jQuery.htmlPrefilter(elem) + wrap2[2];
+                j2 = wrap2[0];
                 while (j2--) {
                   tmp = tmp.lastChild;
                 }
@@ -6705,16 +6784,16 @@ ${imgInfo}`;
         };
         jQuery.fn.extend({
           wrapAll: function(html) {
-            var wrap;
+            var wrap2;
             if (this[0]) {
               if (isFunction(html)) {
                 html = html.call(this[0]);
               }
-              wrap = jQuery(html, this[0].ownerDocument).eq(0).clone(true);
+              wrap2 = jQuery(html, this[0].ownerDocument).eq(0).clone(true);
               if (this[0].parentNode) {
-                wrap.insertBefore(this[0]);
+                wrap2.insertBefore(this[0]);
               }
-              wrap.map(function() {
+              wrap2.map(function() {
                 var elem = this;
                 while (elem.firstElementChild) {
                   elem = elem.firstElementChild;
@@ -7307,89 +7386,177 @@ ${imgInfo}`;
     })(jquery);
     var jqueryExports = jquery.exports;
     const $$1 = /* @__PURE__ */ getDefaultExportFromCjs(jqueryExports);
+    const TEXT_NODE = 3;
+    const ELEMENT_NODE = 1;
+    const BOLD_TAGS = /* @__PURE__ */ new Set(["b", "strong"]);
+    const SITE_NOTICE = /温馨提示|郑重声明|您的保种|商业盈利|相关推荐|自动发布|仅供测试宽带|不用保种|本站仅负责连接|感谢发布者|转载请注意礼节/;
+    const MEDIA_INFO = /Unique ID|Complete name|DISC INFO|Disc Title|Disc Label|\.MPLS|RELEASE.NAME/i;
     function htmlToBBCode(element, site) {
+      var _a2;
       if (!element)
         return "";
-      if (site !== void 0) {
-        return walkDOM(element, site);
-      }
-      return walkDOM(element);
+      const host = typeof window !== "undefined" ? ((_a2 = window.location) == null ? void 0 : _a2.hostname) || "" : "";
+      return walk(element, { host, site });
     }
-    function walkDOM(node, site) {
-      if (node.nodeType === Node.TEXT_NODE) {
+    function toHexColor(color) {
+      const rgb = color.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i);
+      if (!rgb)
+        return color;
+      return `#${rgb.slice(1).map((n2) => Math.min(255, Number(n2)).toString(16).padStart(2, "0")).join("")}`;
+    }
+    function wrap(tag, content, value = "") {
+      if (!content.trim())
+        return content;
+      return `[${tag}${value ? `=${value}` : ""}]${content}[/${tag}]`;
+    }
+    function quote(content, title = "") {
+      return wrap("quote", content.trim(), title.trim());
+    }
+    function imageUrl(el) {
+      var _a2;
+      const lazy = el.getAttribute("data-src") || el.getAttribute("data-original") || "";
+      const loaded = el.src || el.getAttribute("src") || "";
+      const raw = lazy.trim() || (/^data:/i.test(loaded) ? "" : loaded);
+      if (!raw || /^https?:/i.test(raw))
+        return raw;
+      try {
+        return new URL(raw, (_a2 = el.ownerDocument) == null ? void 0 : _a2.baseURI).href;
+      } catch {
+        return raw;
+      }
+    }
+    function applyStyles(el, content) {
+      const style = el.style;
+      if (!style)
+        return content;
+      let out = content;
+      if (style.fontWeight === "bold" || Number(style.fontWeight) >= 700)
+        out = wrap("b", out);
+      if (style.fontStyle === "italic")
+        out = wrap("i", out);
+      if (/underline/.test(style.textDecoration || ""))
+        out = wrap("u", out);
+      if (style.color)
+        out = wrap("color", out, toHexColor(style.color));
+      return out;
+    }
+    function walk(node, ctx) {
+      var _a2;
+      if (node.nodeType === TEXT_NODE)
         return node.textContent || "";
-      }
-      if (node.nodeType !== Node.ELEMENT_NODE) {
+      if (node.nodeType !== ELEMENT_NODE)
         return "";
-      }
       const el = node;
-      let content = "";
-      Array.from(el.childNodes).forEach((child) => {
-        if (site !== void 0) {
-          content += walkDOM(child, site);
-        } else {
-          content += walkDOM(child);
-        }
-      });
-      const tagName = el.tagName.toLowerCase();
-      switch (tagName) {
-        case "b":
-        case "strong":
-          return `[b]${content}[/b]`;
+      const tag = el.tagName.toLowerCase();
+      const { host } = ctx;
+      if (["script", "style", "legend"].includes(tag))
+        return "";
+      const has = (name2) => {
+        var _a3;
+        return ((_a3 = el.classList) == null ? void 0 : _a3.contains(name2)) === true;
+      };
+      const children = () => Array.from(el.childNodes).map((child) => walk(child, ctx)).join("");
+      if (BOLD_TAGS.has(tag))
+        return wrap("b", children());
+      switch (tag) {
         case "i":
         case "em":
-          return `[i]${content}[/i]`;
+          return wrap("i", children());
         case "u":
-          return `[u]${content}[/u]`;
+          return wrap("u", children());
         case "s":
         case "strike":
-          return `[s]${content}[/s]`;
-        case "img":
-          const src = el.getAttribute("src");
-          return src ? `[img]${src}[/img]` : content;
-        case "a":
-          const href = el.getAttribute("href");
-          return href ? `[url=${href}]${content}[/url]` : content;
-        case "blockquote":
+          return wrap("s", children());
+        case "img": {
+          const src = imageUrl(el);
+          return !src || /pic\/hdl\.gif/.test(src) ? "" : `[img]${src}[/img]`;
+        }
+        case "a": {
+          const content = children();
+          const raw = (el.getAttribute("href") || "").trim();
+          if (!content.trim() || !raw || /^(#|javascript:)/i.test(raw))
+            return content;
+          return `[url=${el.href || raw}]${content}[/url]`;
+        }
+        case "font": {
+          let content = applyStyles(el, children());
+          const color = el.getAttribute("color");
+          const size = el.getAttribute("size");
+          const face = el.getAttribute("face");
+          if (color)
+            content = wrap("color", content, color);
+          if (size)
+            content = wrap("size", content, size);
+          if (face)
+            content = wrap("font", content, face);
+          return content;
+        }
         case "fieldset":
-          return `[quote]${content}[/quote]`;
-        case "legend":
-          return "";
+        case "blockquote": {
+          const text = el.textContent || "";
+          const notice = tag === "fieldset" ? SITE_NOTICE : /勿作商用/;
+          if (notice.test(text) && !MEDIA_INFO.test(text))
+            return "";
+          return tag === "blockquote" && /hudbt/i.test(host) ? children() : quote(children());
+        }
         case "code":
         case "pre":
-          return `[code]${content}[/code]`;
-        case "br":
-          if (site !== void 0 && ["CMCT"].indexOf(site) >= 0) {
+          return wrap("code", children());
+        case "br": {
+          if (ctx.site === "CMCT")
             return "";
-          }
-          return "\n";
-        case "p":
-        case "div":
-          return `
-${content}
-`;
+          const next = el.nextSibling;
+          return (next == null ? void 0 : next.nodeType) === TEXT_NODE && /^[ \t]*\r?\n/.test(next.textContent || "") ? "" : "\n";
+        }
+        case "table": {
+          if (/u2\.dmhy/i.test(host))
+            return "";
+          if (/nexushd/i.test(host) && has("mediainfotabletable"))
+            return "";
+          return /totheglory|bwtorrents/i.test(host) ? quote(children()) : children();
+        }
+        case "td":
+          return /此处包含部分隐藏内容/.test(el.textContent || "") ? "" : applyStyles(el, children());
         case "li":
-          return `[*]${content}
+          return `[*]${children()}
 `;
         case "ul":
         case "ol":
           return `
-${content}
+${children()}
 `;
+        case "p":
+          if (/totheglory/i.test(host))
+            return "";
+          return /hdroute/i.test(host) && has("quoted") ? quote(children()) : `
+${applyStyles(el, children())}
+`;
+        case "div": {
+          if (has("codetop") || el.id === "formatMediainfo")
+            return "";
+          if (has("codemain")) {
+            const content = children();
+            return el.querySelector("table, fieldset") ? `
+${content}
+` : `
+${quote(content)}
+`;
+          }
+          if (/npupt/i.test(host) && has("well") && has("small"))
+            return "";
+          if (/digitalcore/i.test(host) && has("quoted"))
+            return quote(children());
+          if (/nexushd/i.test(host) && has("spoiler")) {
+            const head = (((_a2 = el.querySelector(".spoiler_head")) == null ? void 0 : _a2.textContent) || "").trim();
+            const body = el.querySelector(".spoiler_body");
+            return body ? quote(walk(body, ctx), head === "隐藏内容" ? "" : head) : "";
+          }
+          return `
+${applyStyles(el, children())}
+`;
+        }
         default:
-          if (el.style.fontWeight === "bold" || Number(el.style.fontWeight) >= 700) {
-            content = `[b]${content}[/b]`;
-          }
-          if (el.style.fontStyle === "italic") {
-            content = `[i]${content}[/i]`;
-          }
-          if (el.style.textDecoration === "underline") {
-            content = `[u]${content}[/u]`;
-          }
-          if (el.style.color) {
-            content = `[color=${el.style.color}]${content}[/color]`;
-          }
-          return content;
+          return applyStyles(el, children());
       }
     }
     function dealWithTitle(title) {
@@ -7403,9 +7570,9 @@ ${content}
       t2 = t2.replace(/H ?(26[45])/i, "H.$1").replace(/x265[.-]10bit/i, "x265 10bit");
       t2 = t2.replace(/\s+\[2?x?(免费|free)\].*$|\(限时.*\)|\(限時.*\)|\(已审|通过|待定\)/gi, "").replace(/\[.*?\]/g, "").replace(/剩余时间.*/i, "");
       t2 = t2.replace(/\(|\)/g, "").replace(/ - /g, (data, index) => {
-        var _a;
+        var _a2;
         try {
-          const yIndex = ((_a = t2.match(/(19|20)\d+/)) == null ? void 0 : _a.index) ?? -1;
+          const yIndex = ((_a2 = t2.match(/(19|20)\d+/)) == null ? void 0 : _a2.index) ?? -1;
           if (yIndex > -1 && index > yIndex)
             return "-";
           return data;
@@ -7426,31 +7593,31 @@ ${content}
     const doubanPrefix = "https://movie.douban.com/subject/";
     const tmdbPrefix = "https://www.themoviedb.org/";
     function extractImdbId(input) {
-      var _a;
+      var _a2;
       const text = String(input || "").trim();
       if (!text)
         return "";
       if (/^\d{5,13}$/.test(text))
         return `tt${text}`;
-      const token = (_a = text.match(/tt\d{5,13}/i)) == null ? void 0 : _a[0];
+      const token = (_a2 = text.match(/tt\d{5,13}/i)) == null ? void 0 : _a2[0];
       return token ? `tt${token.slice(2)}` : "";
     }
     function extractDoubanId(input) {
-      var _a;
+      var _a2;
       const text = String(input || "").trim();
       if (!text)
         return "";
       if (/^\d{5,}$/.test(text))
         return text;
-      return ((_a = text.match(/(?:douban\.com\/subject\/|subject\/)(\d{5,})/i)) == null ? void 0 : _a[1]) || "";
+      return ((_a2 = text.match(/(?:douban\.com\/subject\/|subject\/)(\d{5,})/i)) == null ? void 0 : _a2[1]) || "";
     }
     function extractTmdbId(input) {
-      var _a;
+      var _a2;
       const text = String(input || "");
-      return ((_a = text.match(/themoviedb\.org\/(?:tv|movie)\/(\d+)/i)) == null ? void 0 : _a[1]) || "";
+      return ((_a2 = text.match(/themoviedb\.org\/(?:tv|movie)\/(\d+)/i)) == null ? void 0 : _a2[1]) || "";
     }
     function matchLink(site, data) {
-      var _a, _b, _c, _d;
+      var _a2, _b, _c, _d;
       let link = "";
       if (site === "imdb") {
         const imdbId = extractImdbId(data);
@@ -7459,7 +7626,7 @@ ${content}
         const doubanId = extractDoubanId(data);
         link = doubanId ? `${doubanPrefix}${doubanId}/` : "";
       } else if (site === "anidb" && data.match(/https:\/\/anidb\.net\/a\d+/i)) {
-        link = ((_a = data.match(/https:\/\/anidb\.net\/a\d+/i)) == null ? void 0 : _a[0]) || "";
+        link = ((_a2 = data.match(/https:\/\/anidb\.net\/a\d+/i)) == null ? void 0 : _a2[0]) || "";
         if (link && !link.endsWith("/"))
           link += "/";
       } else if (site === "tmdb" && data.match(/http(s*):\/\/www.themoviedb.org\//i)) {
@@ -7642,7 +7809,7 @@ ${content}
       return result;
     }
     function getLabel(text) {
-      var _a, _b;
+      var _a2, _b;
       const myString = text.toString();
       const name2 = myString.split("#separator#")[0];
       const labels = {
@@ -7665,7 +7832,7 @@ ${content}
         labels.yz = true;
       }
       if (myString.match(/([^多]国.{0,3}语|国.{0,3}配|台.{0,3}语|台.{0,3}配)|(Audio.*Chinese|Audio.*mandarin)/i)) {
-        const subStr = ((_a = myString.match(/([^多]国.{0,3}语|国.{0,3}配|台.{0,3}语|台.{0,3}配)|(Audio.*Chinese|Audio.*mandarin)/i)) == null ? void 0 : _a[0]) || "";
+        const subStr = ((_a2 = myString.match(/([^多]国.{0,3}语|国.{0,3}配|台.{0,3}语|台.{0,3}配)|(Audio.*Chinese|Audio.*mandarin)/i)) == null ? void 0 : _a2[0]) || "";
         if (!subStr.match(/国家|Subtitles/)) {
           labels.gy = true;
         }
@@ -7700,8 +7867,210 @@ ${content}
       }
       return labels;
     }
+    const us_ue = [
+      "阿尔巴尼亚|安道尔|奥地利|俄罗斯|比利时|波黑|保加利亚|克罗地亚|塞浦路斯|捷克|丹麦|爱沙尼亚|法罗群岛[丹]|冰岛|芬兰|法国|德国|希腊|匈牙利|爱尔兰|意大利|拉脱维亚|列支敦士登|立陶宛|卢森堡|马其顿|马耳他|摩尔多瓦|摩纳哥|荷兰|挪威|波兰|葡萄牙|罗马尼亚|俄罗斯|圣马力诺|塞黑|斯洛伐克|斯洛文尼亚|西班牙|瑞典|瑞士|乌克兰|英国|梵蒂冈|美国|加拿大|澳大利亚|新西兰|西德|苏联|秘鲁|阿根廷|墨西哥"
+    ];
+    const us_ue_english = [
+      "Albania|Andorra|Austria|Russia|Belgium|Bosnia and Herzegovina|Bulgaria|Croatia|Cyprus|Czechia|Denmark|Estonia|Faroe Islands (Denmark)|Iceland|Finland|France|Germany|Greece|Hungary|Ireland|Italy|Latvia|Liechtenstein|Lithuania|Luxembourg|North Macedonia|Malta|Moldova|Monaco|Netherlands|Norway|Poland|Portugal|Romania|Russia|San Marino|Serbia|Slovakia|Slovenia|Spain|Sweden|Switzerland|Ukraine|United Kingdom|Vatican City|United States|Canada|Australia|New Zealand|West Germany|Soviet Union|Peru|Argentina|Mexico"
+    ];
+    function numToChinese(num) {
+      const chnNumChar = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+      const chnUnitChar = ["", "十", "百", "千"];
+      let chnstr = "";
+      if (num > 0 && num < 100) {
+        const v2 = num % 10;
+        const q2 = Math.floor(num / 10);
+        if (num < 10) {
+          chnstr = chnNumChar[v2] + chnstr;
+        } else if (num === 10) {
+          chnstr = chnUnitChar[1];
+        } else if (num > 10 && num < 20) {
+          chnstr = "十" + chnNumChar[v2];
+        } else {
+          if (v2 === 0)
+            chnstr = chnNumChar[q2] + "十";
+          else
+            chnstr = chnNumChar[q2] + "十" + chnNumChar[v2];
+        }
+      }
+      return chnstr;
+    }
+    function getSmallDescrFromDescr(descr, name2, preferOriginalName = false) {
+      var _a2;
+      let smallDescr = "";
+      let subStr = "";
+      const hasChinese = (value) => !!value && /[\u4e00-\u9fa5]/.test(value);
+      const getMatch = (pattern) => {
+        var _a3, _b;
+        return ((_b = (_a3 = descr.match(pattern)) == null ? void 0 : _a3[1]) == null ? void 0 : _b.trim()) || null;
+      };
+      if (descr) {
+        const yiming = getMatch(/译.{0,5}名[ \t]*[:：]?([^\r\n]+)/);
+        const pianming = getMatch(/片.{0,5}名[ \t]*[:：]?([^\r\n]+)/);
+        let videoname = (preferOriginalName ? pianming || yiming : yiming || pianming) || "";
+        const backup = preferOriginalName ? yiming : pianming;
+        if (videoname && !hasChinese(videoname) && hasChinese(backup))
+          videoname = backup || videoname;
+        if (videoname) {
+          const episode = name2.match(/S(\d{2})E(\d{2})/i);
+          const season = name2.match(/S(\d{2})/i);
+          if (episode) {
+            subStr = ` *第${numToChinese(parseInt(episode[1], 10))}季 第${parseInt(episode[2], 10)}集*`;
+          } else if (season) {
+            subStr = ` *第${numToChinese(parseInt(season[1], 10))}季`;
+            const episodeCount = descr.match(/◎集.{1,10}数.*?(\d+)/);
+            subStr += episodeCount ? ` 全${parseInt(episodeCount[1], 10)}集*` : "*";
+          }
+          smallDescr = videoname + subStr;
+        }
+      }
+      if (descr.match(/类.{0,5}别[^\r\n]+/)) {
+        const typeStr = (((_a2 = descr.match(/类.*别([^\r\n]+)/)) == null ? void 0 : _a2[1]) || "").trim().replace(/\//g, "");
+        smallDescr = `${smallDescr ? `${smallDescr} | ` : ""}类别：${typeStr}`;
+      }
+      return smallDescr.trim();
+    }
+    function getSourceSelFromDescr(descr) {
+      let region = "";
+      let regRegion = descr.match(/◎(地.{0,10}?区|国.{0,10}?家|产.{0,10}?地|◎產.{0,5}?地)([^\r\n]+)/);
+      if (!regRegion) {
+        regRegion = descr.match(/(地.{0,10}?区|国.{0,10}?家|产.{0,10}?地|◎產.{0,5}?地)([^\r\n]+)/);
+      }
+      if (regRegion) {
+        region = regRegion[2].split("/")[0].trim();
+        const reg = new RegExp(us_ue.join("|"), "i");
+        if (region.match(/香港/)) {
+          region = "香港";
+        } else if (region.match(/台湾|臺灣/)) {
+          region = "台湾";
+        } else if (region.match(/日本/)) {
+          region = "日本";
+        } else if (region.match(/韩国/)) {
+          region = "韩国";
+        } else if (region.match(/印度/) && !region.match(/印度尼西亚/)) {
+          region = "印度";
+        } else if (region.match(/中国|大陆/)) {
+          region = "大陆";
+        } else if (region.match(reg)) {
+          region = "欧美";
+        }
+      } else {
+        regRegion = descr.match(/Country: (.*)/);
+        if (regRegion) {
+          region = regRegion[1].trim();
+          const reg = new RegExp(us_ue_english.join("|"), "i");
+          if (region.match(reg)) {
+            region = "欧美";
+          }
+        }
+      }
+      return region;
+    }
+    function getRegionFromInfo(info) {
+      var _a2;
+      const field = (_a2 = info.match(/(?:地区|地區|产地|產地|国家|國家|Region|Country)[^\S\n]*[:：]\s*(.*?)(?=\s+\S+[:：]|$)/im)) == null ? void 0 : _a2[1];
+      const text = field || info.replace(/(?:字幕|语言|語言|音轨|音軌|制作组|製作組|Subtitles?|Languages?|Audio|Team|Group)[^\S\n]*[:：].*?(?=\s+\S+[:：]|$)/gim, " ");
+      if (/HK&TW|港台/i.test(text))
+        return "港台";
+      if (/泰国|\bthai(land)?\b/i.test(text))
+        return "泰国";
+      if (/香港/.test(text))
+        return "香港";
+      if (/台湾|臺灣/.test(text))
+        return "台湾";
+      if (/大陆|大陸|\bChina\b|中国|中國|\bCN\b|\bchinese\b/i.test(text))
+        return "大陆";
+      if (/EU&US|欧美|歐美|US\/EU|英美/i.test(text))
+        return "欧美";
+      if (/JP&KR|日韩|日韓/i.test(text))
+        return "日韩";
+      if (/日本|\bJP\b|\bjapan(ese)?\b/i.test(text))
+        return "日本";
+      if (/韩国|韓國|\bKR\b|\bkorean?\b/i.test(text))
+        return "韩国";
+      if (/印度(?!尼西亚)/.test(text))
+        return "印度";
+      return "";
+    }
+    function getSizeFromDescr(descr) {
+      var _a2, _b;
+      let size = 0;
+      try {
+        if (descr.match(/disc.{1,10}size.*?([\d, ]+).*?bytes/i)) {
+          let val = ((_a2 = descr.match(/disc.{1,10}size.*?([\d,\. ]+).*?bytes/i)) == null ? void 0 : _a2[1]) || "";
+          val = val.replace(/,|\.| /g, "");
+          size = parseInt(val, 10) / 1024 / 1024 / 1024;
+        } else if (descr.match(/size[^\d]{0,20}(\d+(?:\.\d+)?).+GiB/i)) {
+          size = parseFloat(((_b = descr.match(/size[^\d]{0,20}(\d+(?:\.\d+)?).+GiB/i)) == null ? void 0 : _b[1]) || "0");
+        }
+      } catch {
+      }
+      return size;
+    }
+    function dealImg350(picInfo) {
+      const imgs = picInfo.match(/\[img\].*?(jpg|png).*?\[\/img\]/g);
+      if (imgs) {
+        imgs.forEach((item) => {
+          var _a2;
+          const imgUrl = ((_a2 = item.match(/http.*?(png|jpg)/)) == null ? void 0 : _a2[0]) || "";
+          if (imgUrl.match(/ptpimg/)) {
+            const newImgs = `[url=${imgUrl}]${item.replace("[img]", "[img=350x350]")}[/url]`;
+            picInfo = picInfo.replace(item, newImgs);
+          }
+        });
+      }
+      return picInfo;
+    }
+    const INFO_ROW_LABELS = ["基本信息", "详细信息", "类型", "基本資訊", "標籤列表", "媒介", "Basic Info", "分类 / 制作组", "种子信息"];
+    function textWithLineBreaks(el) {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll("script, style").forEach((n2) => n2.remove());
+      clone.querySelectorAll("br").forEach((br) => {
+        var _a2;
+        if (!/^[ \t]*\r?\n/.test(((_a2 = br.nextSibling) == null ? void 0 : _a2.nodeType) === 3 ? br.nextSibling.textContent || "" : ""))
+          br.replaceWith("\n");
+      });
+      return clone.textContent || "";
+    }
+    const cellText = (el) => ((el == null ? void 0 : el.textContent) || "").replace(/\u00a0/g, " ").trim();
+    function findRows(labels) {
+      return Array.from(document.querySelectorAll("td, dt")).filter((el) => (el.textContent || "").length < 24 && labels.includes(cellText(el).replace(/[:：]$/, "").trim())).map((el) => el.nextElementSibling).filter((el) => !!el);
+    }
+    function readSourceTags() {
+      const tags = {};
+      findRows(["标签", "標籤", "Tags"]).forEach((row) => {
+        row.querySelectorAll("span, a").forEach((chip) => {
+          const text = cellText(chip);
+          if (/国语/.test(text))
+            tags.gy = true;
+          if (/粤语|粤配/.test(text))
+            tags.yy = true;
+          if (/中字/.test(text))
+            tags.zz = true;
+        });
+      });
+      const visible = (selector) => {
+        const icon = Array.from(document.querySelectorAll(selector)).pop();
+        return !!icon && getComputedStyle(icon).display !== "none";
+      };
+      if (visible("a.chs_tag-gy"))
+        tags.gy = true;
+      if (visible("a.chs_tag-yy"))
+        tags.yy = true;
+      if (visible("a.chs_tag-sub"))
+        tags.zz = true;
+      return tags;
+    }
+    function readScreenshotBox() {
+      const urls = Array.from(document.querySelectorAll("#ktorrentscreenshots img, #kscreenshots img")).map((img) => {
+        var _a2;
+        const link = ((_a2 = img.closest("a")) == null ? void 0 : _a2.href) || "";
+        return /\.(png|jpe?g|webp)(\?|$)/i.test(link) ? link : img.getAttribute("data-src") || img.src;
+      });
+      return Array.from(new Set(urls.filter(Boolean)));
+    }
     async function parseNexus(config, currentUrl) {
-      var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+      var _a2, _b, _c;
       const selectors = {
         title: "#top",
         titleFallback: 'td.rowhead:contains("Title") + td, td.rowhead:contains("标题") + td',
@@ -7745,7 +8114,7 @@ ${content}
         const candidates = Array.from(
           root.querySelectorAll("fieldset, blockquote, pre, code, .spoiler-content, .codemain, .spoiler_body, .code")
         );
-        const hits = candidates.map((el) => (el.textContent || "").replace(/\u00a0/g, " ").replace(/\r/g, "").trim()).map((text) => text.replace(/^引用\s*/i, "").replace(/^quote\s*/i, "").trim()).filter((text) => text.length > 40).filter((text) => /(DISC INFO:|\.MPLS|Disc Title|Disc Label|Video Codec|Unique ID|^General\s*$|Complete name|Format\s*:)/im.test(text));
+        const hits = candidates.map((el) => textWithLineBreaks(el).replace(/\u00a0/g, " ").replace(/\r/g, "").trim()).map((text) => text.replace(/^引用\s*/i, "").replace(/^quote\s*/i, "").trim()).filter((text) => text.length > 40).filter((text) => /(DISC INFO:|\.MPLS|Disc Title|Disc Label|Video Codec|Unique ID|^General\s*$|Complete name|Format\s*:)/im.test(text));
         hits.sort((a2, b) => b.length - a2.length);
         return hits[0] || "";
       };
@@ -7773,7 +8142,7 @@ ${content}
       let description = cleanDescrEl ? htmlToBBCode(cleanDescrEl) : "";
       let fullMediaInfo = extractStructuredMediaInfo(cleanDescrEl);
       if (!fullMediaInfo) {
-        const externalMi = ((_b = (_a = document.querySelector(".nexus-media-info-raw pre")) == null ? void 0 : _a.textContent) == null ? void 0 : _b.trim()) || ((_d = (_c = document.querySelector(".nexus-media-info-raw")) == null ? void 0 : _c.textContent) == null ? void 0 : _d.trim()) || ((_f = (_e = document.querySelector("#kmediainfo")) == null ? void 0 : _e.textContent) == null ? void 0 : _f.trim()) || "";
+        const externalMi = [".mediainfo-container .mediainfo-full pre", ".nexus-media-info-raw pre", ".nexus-media-info-raw", "#kmediainfo"].map((selector) => document.querySelector(selector)).map((el) => el ? textWithLineBreaks(el).replace(/\u00a0/g, " ").trim() : "").find(Boolean) || "";
         if (externalMi && externalMi !== "暂无媒体信息" && externalMi.length > 40) {
           fullMediaInfo = externalMi;
           if (!description.includes(externalMi.slice(0, 40))) {
@@ -7784,6 +8153,12 @@ ${externalMi}
 [/quote]`.trim();
           }
         }
+      }
+      const extraScreenshots = readScreenshotBox().filter((url) => !description.includes(url));
+      if (extraScreenshots.length) {
+        description = `${description}
+
+${extraScreenshots.map((url) => `[img]${url}[/img]`).join("\n")}`.trim();
       }
       const meta = {
         title,
@@ -7797,6 +8172,19 @@ ${externalMi}
         meta.fullMediaInfo = fullMediaInfo;
       if (meta.subtitle === "")
         delete meta.subtitle;
+      const sourceTags = readSourceTags();
+      if (Object.keys(sourceTags).length)
+        meta.sourceTags = sourceTags;
+      const infoText = findRows(INFO_ROW_LABELS).map(cellText).join("\n");
+      if (infoText) {
+        const pick = (read) => read(title) || read(infoText) || void 0;
+        const medium = getMediumSel(infoText, title);
+        meta.sourceSel = getRegionFromInfo(infoText) || void 0;
+        meta.mediumSel = medium && medium !== "TV" ? medium : void 0;
+        meta.codecSel = pick(getCodecSel);
+        meta.standardSel = pick(getStandardSel);
+        meta.audioCodecSel = pick(getAudioCodecSel);
+      }
       const imdbMatch = extractImdbId(description);
       if (imdbMatch)
         meta.imdbId = imdbMatch;
@@ -7850,7 +8238,7 @@ ${externalMi}
           return { href, score };
         };
         const sorted = links.map((a2) => ({ a: a2, ...pick(a2) })).filter((x2) => !!x2.href).sort((x2, y2) => y2.score - x2.score);
-        const relativeUrl = ((_g = sorted[0]) == null ? void 0 : _g.href) || "";
+        const relativeUrl = ((_a2 = sorted[0]) == null ? void 0 : _a2.href) || "";
         if (relativeUrl) {
           try {
             meta.torrentUrl = new URL(relativeUrl, currentUrl).href;
@@ -7880,25 +8268,15 @@ ${externalMi}
         meta.type = getType(typeText) || typeText;
       }
       if (!meta.type) {
-        const infoRowLabels = ["基本信息", "详细信息", "类型", "基本資訊", "標籤列表：", "媒介：", "Basic Info", "分类 / 制作组", "种子信息"];
-        const tds = $$1("td").toArray();
-        for (let i2 = 0; i2 < tds.length - 1 && !meta.type; i2++) {
-          const key = (tds[i2].textContent || "").trim();
-          if (!key || infoRowLabels.indexOf(key) < 0)
-            continue;
-          const infoText = (tds[i2 + 1].textContent || "").trim();
-          if (!infoText)
-            continue;
-          const guessed = getType(infoText);
-          if (guessed)
-            meta.type = guessed;
-        }
+        const guessed = getType(infoText);
+        if (guessed)
+          meta.type = guessed;
       }
       if (!meta.type) {
         const blob = `${title}
 ${meta.subtitle || ""}
 ${description}`;
-        const lineType = ((_h = blob.match(/(?:^|\n)\s*(?:类型|類別|Category|Type)\s*[:：]\s*([^\n]+)/i)) == null ? void 0 : _h[1]) || ((_i = blob.match(/(?:^|\n)\s*◎\s*类\s*别\s*[:：]?\s*([^\n]+)/i)) == null ? void 0 : _i[1]) || "";
+        const lineType = ((_b = blob.match(/(?:^|\n)\s*(?:类型|類別|Category|Type)\s*[:：]\s*([^\n]+)/i)) == null ? void 0 : _b[1]) || ((_c = blob.match(/(?:^|\n)\s*◎\s*类\s*别\s*[:：]?\s*([^\n]+)/i)) == null ? void 0 : _c[1]) || "";
         if (lineType)
           meta.type = getType(lineType) || lineType.trim();
       }
@@ -7909,6 +8287,218 @@ ${meta.subtitle || ""}`);
           meta.type = guessed;
       }
       return meta;
+    }
+    const regTeamName = {
+      MTeam: /-(.*mteam|mpad|tnp|BMDru|MWEB)/i,
+      CMCT: /-(CMCT|cmctv)/i,
+      HDSky: /-(hds|.*@HDSky)/i,
+      CHDBits: /-(CHD|.*@CHDBits)|@CHDWEB/i,
+      OurBits: /(-Ao|-.*OurBits|-FLTTH|-IloveTV|OurTV|-IloveHD|OurPad|-MGs)$/i,
+      TTG: /-(WiKi|DoA|.*TTG|NGB|ARiN)/i,
+      HDChina: /-(HDC)/i,
+      PTer: /-(Pter|.*Pter)/i,
+      HDHome: /(-hdh|.*@HDHome)/i,
+      PThome: /(-pthome|-pth|.*@pth)/i,
+      Audiences: /(-Audies|.*@Audies|-ADE|-ADWeb|.*@ADWeb)/i,
+      PTLGS: /(-PTLGS|.*@PTLGS)/i,
+      PuTao: /-putao/i,
+      NanYang: /-nytv/i,
+      TLFbits: /-tlf/i,
+      HDDolby: /-DBTV|-QHstudIo|Dream$|.*@dream/i,
+      FRDS: /-FRDS|@FRDS/i,
+      PigGo: /PigoHD|PigoWeb|PiGoNF/i,
+      CarPt: /CarPT/i,
+      HDVideo: /(-HDVWEB|-HDVMV)/i,
+      HDfans: /HDFans/i,
+      "WT-Sakura": /SakuraWEB|SakuraSUB|WScode/i,
+      HHClub: /HHWEB/i,
+      HaresClub: /Hares?WEB|HaresTV|DIY@Hares|-hares/i,
+      HDPt: /hdptweb/i,
+      Panda: /AilMWeb|-PANDA|@Panda/i,
+      UBits: /@UBits|-UBits|-UBWEB/i,
+      PTCafe: /CafeWEB|CafeTV|DIY@PTCafe/i,
+      影: /Ying(WEB|DIY|TV|MV|MUSIC)?$/i,
+      DaJiao: /DJWEB|DJTV/i,
+      OKPT: /OK(WEB|Web)?$/i,
+      AGSV: /AGSV(PT|E|WEB|REMUX|Rip|TV|DIY|MUS)?$/i,
+      TJUPT: /TJUPT$/i,
+      FileList: /Play(HD|SD|WEB|TV)$/i,
+      CrabPt: /XHBWeb$/i,
+      红叶: /(RLWEB|RLeaves|RLTV|-R²)$/i,
+      QingWa: /(FROG|FROGE|FROGWeb)$/i,
+      ZMPT: /ZmWeb|ZmPT/i,
+      LemonHD: /(-LHD|League(WEB|CD|NF|HD|TV|MV))$/i,
+      ptsbao: /-(FFans|sBao|FHDMV|OPS)/i,
+      麒麟: /-HDK(WEB|TV|MV|Game|DIY|ylin)/i,
+      "13City": /-(13City|.*13City)/i
+    };
+    function getReleaseTeam(title) {
+      if (/PandaMoon|HDSpace|HDClub|LCHD/i.test(title))
+        return "";
+      const name2 = title.trim();
+      const tail = name2.slice(Math.max(0, name2.lastIndexOf("-")));
+      return tail.startsWith("-") ? Object.keys(regTeamName).find((key) => regTeamName[key].test(tail)) || "" : "";
+    }
+    const dropQuotes = (text, credit) => text.replace(/\[quote\]((?:(?!\[\/?quote)[\s\S]){0,240}?)\[\/quote\]/g, (block, body) => credit.test(body) ? "" : block);
+    function withThanks(descr, title) {
+      const clean = dropQuotes(descr, /转自.*?感谢/);
+      const team = getReleaseTeam(title);
+      if (!team)
+        return clean.trim();
+      const body = dropQuotes(clean, /官组作品/).trim();
+      return `[quote][b][color=blue]${team}官组作品，感谢原制作者发布。[/color][/b][/quote]
+
+${body}`.trim();
+    }
+    const MEDIAINFO_TAG_TARGETS = /* @__PURE__ */ new Set(["NexusHD", "Audiences"]);
+    const SCREENSHOT_BOX_TARGETS = /* @__PURE__ */ new Set(["HDDolby", "PTLGS"]);
+    const BLOCK = /\[(quote|code|mediainfo|bdinfo|hide)(?:=[^\]]*)?\]([\s\S]*?)\[\/\1\]/gi;
+    const IMAGE = /(?:\[url=[^\]]*\])?\[img\](.*?)\[\/img\](?:\[\/url\])?/gi;
+    const MEDIAINFO_TEXT = /General[\s\S]{0,200}?(?:Unique ID|Complete name|Format)|DISC INFO|Disc Title|Disc Label|\.MPLS|QUICK SUMMARY|RELEASE.NAME|RESOLUTiON|音频码率|视频码率/i;
+    const stripTags = (text) => text.replace(/\[\/?(?:quote|code|size|font|color|b|i|u|mediainfo|bdinfo|hide)(?:=[^\]]*)?\]/gi, "");
+    const compact = (text) => stripTags(text.replace(IMAGE, "")).replace(/\s+/g, "").toLowerCase();
+    function isSameMediaInfo(a2, b) {
+      const [x2, y2] = [compact(a2), compact(b)];
+      if (!x2 || !y2)
+        return false;
+      const read = (text, re) => {
+        var _a2;
+        return (((_a2 = stripTags(text).match(re)) == null ? void 0 : _a2[1]) || "").trim().toLowerCase();
+      };
+      for (const re of [/Unique ID\s*:\s*(\d+)/i, /Complete name\s*:\s*(?:.*[\\/])?([^\r\n\\/]+)/i, /Disc Label\s*:\s*([^\r\n]+)/i, /Disc Title\s*:\s*([^\r\n]+)/i]) {
+        const [idA, idB] = [read(a2, re), read(b, re)];
+        if (idA && idB)
+          return idA === idB;
+      }
+      return x2.includes(y2) || y2.includes(x2);
+    }
+    function buildNexusContent(meta, site, boxes) {
+      var _a2;
+      const source = meta.description || "";
+      const infos = getMediainfoPictureFromDescr(source, { mediumSel: meta.mediumSel });
+      const blocks = Array.from(source.matchAll(BLOCK)).map((m2) => m2[2]).filter((body) => MEDIAINFO_TEXT.test(body));
+      const dvd = blocks.length > 1 && blocks.some((body) => /\.(?:VOB|IFO)\b/i.test(body));
+      const covered = (body) => {
+        if (dvd)
+          return true;
+        return isSameMediaInfo(mediaInfo, body);
+      };
+      const imagesOf = (body) => (body.match(IMAGE) || []).join("");
+      const mediaInfo = stripTags(dvd ? blocks.map((body) => body.trim()).join("\n\n") : meta.fullMediaInfo || infos.mediainfo || "").replace(IMAGE, "").trim();
+      const screenshots = Array.from(new Set(Array.from(infos.picInfo.matchAll(IMAGE)).map((m2) => m2[1].trim()).filter(Boolean)));
+      let description = source;
+      if (boxes.mediaInfo && mediaInfo) {
+        for (const banner of skipImg)
+          description = description.split(banner).join("");
+        description = description.replace(BLOCK, (block, _tag, body) => {
+          if (!stripTags(body).trim())
+            return "";
+          if (!MEDIAINFO_TEXT.test(body))
+            return block;
+          return covered(body) ? imagesOf(body) : block;
+        }).replace(/ +\n/g, "\n");
+        if (meta.sourceSite === "Audiences" || meta.sourceSite === "HDHome")
+          description = description.replace(/\[\/?font[^\]]*\]/gi, "");
+      } else if (MEDIAINFO_TAG_TARGETS.has(site) && blocks.length) {
+        let used = false;
+        description = description.replace(BLOCK, (block, _tag, body) => {
+          if (!MEDIAINFO_TEXT.test(body))
+            return block;
+          const mine = !!mediaInfo && covered(body);
+          if (mine && used)
+            return imagesOf(body);
+          if (mine)
+            used = true;
+          return `[Mediainfo]${mine ? mediaInfo : stripTags(body).replace(IMAGE, "").trim()}
+[/Mediainfo]${imagesOf(body)}`;
+        });
+      }
+      if (site === "影") {
+        description = description.replace(IMAGE, "");
+      } else if (boxes.screenshots && SCREENSHOT_BOX_TARGETS.has(site)) {
+        description = description.replace(IMAGE, (tag, url) => screenshots.includes(String(url).trim()) ? "" : tag);
+      }
+      if (site === "PTLGS" && boxes.mediaInfo && (meta.doubanUrl || meta.imdbUrl)) {
+        description = boxes.screenshots ? "" : screenshots.map((url) => `[img]${url}[/img]`).join("\n");
+      }
+      description = withThanks(description, meta.title || "").replace(/\n\n+/g, "\n\n");
+      if (boxes.mediaInfo)
+        description = description.replace(/\]\n\n\[/g, "]\n[");
+      const first = source.match(/\[img\](\S*?)\[\/img\]/i);
+      const infoStart = source.indexOf("◎");
+      const isPoster = !!first && ((first.index || 0) < 200 || infoStart > 0 && (first.index || 0) < infoStart);
+      return {
+        description: description.trim(),
+        mediaInfo,
+        screenshots,
+        poster: isPoster && (first == null ? void 0 : first[1]) || ((_a2 = meta.images) == null ? void 0 : _a2[0]) || ""
+      };
+    }
+    function matchTeamOption(select, titleStr, mode = "standard") {
+      if (!titleStr)
+        return;
+      const opts = Array.from(select.options);
+      if (mode === "okpt") {
+        const okptTeams = [
+          ["M-team", /-(.*mteam|mpad|tnp|BMDru|MWEB)/i],
+          ["CMCT", /-(CMCT|cmctv)/i],
+          ["HDSky", /-(hds|.*@HDSky)/i],
+          ["CHDBits", /-(CHD|.*@CHDBits)|@CHDWEB/i],
+          ["OurBits", /(-Ao|-.*OurBits|-FLTTH|-IloveTV|OurTV|-IloveHD|OurPad|-MGs)$/i],
+          ["TTG", /-(WiKi|DoA|.*TTG|NGB|ARiN)/i],
+          ["HDChina", /-(HDC)/i],
+          ["PterClub", /-(Pter|.*Pter)/i],
+          ["HDHome", /(-hdh|.*@HDHome)/i],
+          ["PThome", /(-pthome|-pth|.*@pth)/i],
+          ["Audiences", /(-Audies|.*@Audies|-ADE|-ADWeb|.*@ADWeb)/i],
+          ["PTLGS", /(-PTLGS|.*@PTLGS)/i],
+          ["HDDolby", /-DBTV|-QHstudIo|Dream$|.*@dream/i],
+          ["FRDS", /-FRDS|@FRDS/i],
+          ["Ying", /Ying(WEB|DIY|TV|MV|MUSIC)?$/i],
+          ["Red Leaves", /(RLWEB|RLeaves|RLTV|-R²)$/i],
+          ["UBits", /@UBits|-UBits|-UBWEB/i],
+          ["AGSV", /AGSV(PT|E|WEB|REMUX|Rip|TV|DIY|MUS)?$/i]
+        ];
+        if (/PandaMoon|HDSpace|HDClub|LCHD/i.test(titleStr))
+          return;
+        for (const [label, re] of okptTeams) {
+          if (!re.test(titleStr))
+            continue;
+          const hit = opts.find((o2) => new RegExp(label, "i").test((o2.textContent || "").trim()));
+          if (hit) {
+            select.value = hit.value;
+            hit.selected = true;
+            dispatchFormEvents(select);
+            return;
+          }
+        }
+        return;
+      }
+      const tail = mode === "muxuege" ? titleStr.split(/Blu-ray/i).pop() || titleStr : titleStr.split(/(?:19|20)\d{2}/).pop() || titleStr;
+      const tailLower = tail.toLowerCase();
+      for (const opt of opts) {
+        const label = (opt.textContent || "").trim();
+        if (!label || label.length < 2 || /^(请选择|其他|其它|other|none|---)$/i.test(label))
+          continue;
+        if (label === "DIY" || label === "REMUX")
+          continue;
+        if (!tailLower.includes(label.toLowerCase()))
+          continue;
+        if (/PSY|LCHD/.test(tail) && label === "CHD")
+          continue;
+        if (/PandaMoon/.test(tail) && label === "Panda")
+          continue;
+        if (/HDSpace/i.test(tail) && /HDS/i.test(label))
+          continue;
+        if (/HDClub/i.test(tail) && /HDC/i.test(label))
+          continue;
+        if (/REPACK/i.test(tail) && /PACK/i.test(label))
+          continue;
+        select.value = opt.value;
+        opt.selected = true;
+        dispatchFormEvents(select);
+        return;
+      }
     }
     function repeat(fn, times, delayMs) {
       let i2 = 0;
@@ -7923,14 +8513,243 @@ ${meta.subtitle || ""}`);
       };
       tick();
     }
+    const isSeasonPackTitle = (title) => /(?:^|[^A-Za-z0-9])S\d{1,4}(?!\d|[ ._-]?EP?\d)/i.test(title || "");
+    const isSeriesRelease = (meta) => meta.type === "剧集" || meta.type === "综艺" || /(?:^|[^A-Za-z0-9])(?:S\d{1,4}(?:[ ._-]?E\d{1,4})?|EP?\d{1,4})(?![A-Za-z0-9])/i.test(meta.title || "");
     function labelSourceText(meta) {
-      return `${meta.smallDescr || ""}${meta.subtitle || ""}${meta.title || ""}#separator#${meta.description || ""}${meta.fullMediaInfo || ""}`;
+      return ` ${meta.smallDescr || ""}${meta.subtitle || ""}${meta.title || ""}#separator#${meta.description || ""}${meta.fullMediaInfo || ""}`;
+    }
+    function isCompleteSeries(meta) {
+      const title = meta.title || "";
+      const small = `${meta.smallDescr || ""} ${meta.subtitle || ""}`;
+      if (/S\d{1,4}[ ._-]?EP?\d/i.test(title))
+        return false;
+      if (/第\s?\d{1,5}(\s?-\s?\d{1,5})?\s?集/.test(small) && !/全\s?\d+\s?集/.test(small))
+        return false;
+      return isSeasonPackTitle(title) || /全\s?\d+\s?集/.test(small) || meta.type === "剧集" && (/\bComplete\b/i.test(title) || meta.mediumSel === "Blu-ray");
     }
     function getMetaLabels(meta) {
-      return meta.labelInfo || getLabel(labelSourceText(meta));
+      var _a2, _b;
+      if (meta.labelInfo)
+        return meta.labelInfo;
+      const text = labelSourceText(meta);
+      const labels = getLabel(text);
+      if (!/mpls/i.test(text)) {
+        const language = ((_a2 = (meta.description || "").match(/◎语.{0,6}?言([^\r\n]*)/)) == null ? void 0 : _a2[1]) || "";
+        if (/汉语普通话/.test(language))
+          labels.gy = true;
+        if (/粤语/.test(language))
+          labels.yy = true;
+      }
+      for (const key of ["gy", "yy", "zz"]) {
+        if ((_b = meta.sourceTags) == null ? void 0 : _b[key])
+          labels[key] = true;
+      }
+      if (/(x|H)(264|265)/i.test(meta.title || ""))
+        labels.diy = false;
+      labels.complete = isCompleteSeries(meta);
+      return labels;
     }
-    const isSeasonPackTitle = (title) => /(?:^|[^A-Za-z0-9])S\d{1,4}(?!\d|[ ._-]?E\d)/i.test(title || "");
-    const isSeriesRelease = (meta) => meta.type === "剧集" || meta.type === "综艺" || /(?:^|[^A-Za-z0-9])(?:S\d{1,4}(?:[ ._-]?E\d{1,4})?|EP?\d{1,4})(?![A-Za-z0-9])/i.test(meta.title || "");
+    const TAG_RULES = [
+      { key: "gy", label: /国.?语|mandarin|国语配音|中文配音/i, values: ["gy"] },
+      { key: "yy", label: /粤语|cantonese/i, values: ["yy"] },
+      { key: "zz", label: /中字|中文字幕|chinese.?sub/i, values: ["zz"] },
+      { key: "diy", label: /DIY/i, values: ["diy"] },
+      { key: "yp", label: /^(原盘|原生|原生原盘|原版原盘|原碟|untouched)$/i },
+      { key: "hdr10", label: /\bHDR10\b(?!\+)|^HDR$/i, values: ["hdr10"], family: "hdr" },
+      { key: "hdr10plus", label: /HDR10\+|HDR\+/i, values: ["hdrm"], family: "hdr" },
+      { key: "hdr", label: /^HDR$/i, family: "hdr", listedOnly: true },
+      { key: "hdrVivid", label: /HDR ?Vivid|菁彩/i, family: "hdr" },
+      { key: "hlg", label: /^HLG$/i, family: "hdr" },
+      { key: "db", label: /杜比视界|Dolby.?Vision|DoVi|\bDV\b/i, values: ["db"] },
+      { key: "complete", label: /^(?!.*[未非不]).*(完结|全集|\bpack\b|\bcomplete\b)/i, values: ["wj"] },
+      { key: "episode", label: /^(分集|单集|连载|连载中|更新中)$/ },
+      { key: "1080p", label: /^1080p$/i },
+      { key: "1080i", label: /^1080i$/i },
+      { key: "720p", label: /^720p$/i },
+      { key: "4k", label: /^(4K|2160p|4K ?UHD|UHD ?4K)$/i, family: "4k" },
+      { key: "4kSdr", label: /^(SDR|4K ?SDR)$/i, family: "4k", listedOnly: true },
+      { key: "8k", label: /^(8K|4320p)$/i },
+      { key: "effects", label: /特效/ },
+      { key: "atmos", label: /全景声|Atmos/i },
+      { key: "dtsx", label: /^DTS[ :-]?X$/i },
+      { key: "3d", label: /^3D$/i },
+      { key: "remux", label: /^Remux$/i },
+      { key: "web", label: /^WEB[ -]?DL$/i, listedOnly: true },
+      { key: "hfr", label: /高帧|^HFR$|^\d+ ?fps$/i },
+      { key: "yz", label: /英字|英文字幕/, listedOnly: true },
+      { key: "en", label: /英语|英配/, listedOnly: true }
+    ];
+    const UPLOADER_ONLY = /禁转|限转|禁止|独占|首发|官方|官组|官种|原创|自制|自购|自抓|驻站|认领|悬赏|应求/;
+    function detectReleaseTags(meta) {
+      var _a2;
+      const labels = getMetaLabels(meta);
+      const title = meta.targetTitle || meta.title || "";
+      const small = `${meta.smallDescr || ""} ${meta.subtitle || ""}`;
+      const blob = `${meta.description || ""}
+${meta.fullMediaInfo || ""}`;
+      const type2 = meta.type || "";
+      const medium = meta.mediumSel || "";
+      const region = meta.sourceSel || "";
+      const tags = /* @__PURE__ */ new Set(["always"]);
+      const add = (key, on) => {
+        if (on)
+          tags.add(key);
+      };
+      ["gy", "yy", "zz", "yz", "en", "diy", "hdr10", "hdr10plus", "hdr", "db", "complete"].forEach((key) => add(key, labels[key]));
+      add("db", /\b(DV|DoVi)\b/.test(title));
+      add("noChineseAudio", !labels.gy && !labels.yy);
+      add("yp", !labels.diy && (labels.yp && !["Remux", "Encode", "WEB-DL", "HDTV"].includes(medium) || medium === "DVD" && !/DVDRip/i.test(title)));
+      add("hlg", /\bHLG\b/.test(title));
+      add("hdrVivid", /HDR ?Vivid/i.test(`${title}
+${blob}`));
+      add("episode", !labels.complete && (/S\d{1,4}[ ._-]?EP?\d{1,5}/i.test(title) || /第\d{1,5}(.\d{1,5})?集/.test(small) || ["剧集", "综艺", "动漫", "纪录", "短剧"].includes(type2) && /(^|[ ._-])EP?\d{1,5}\b/i.test(title)));
+      const standard = meta.standardSel || "";
+      add(standard.toLowerCase(), ["1080p", "1080i", "720p", "4K", "8K"].includes(standard));
+      add("4kSdr", standard === "4K" && !["hdr10", "hdr10plus", "hdr", "db", "hlg", "hdrVivid"].some((key) => tags.has(key)));
+      add("effects", /特效/.test(small) || /(简体|繁体|双语.)特效|特效字幕/.test(blob));
+      add("atmos", meta.audioCodecSel === "Atmos" || /\bAtmos\b/i.test(title) || /Dolby.*?Atmos/.test(blob));
+      add("dtsx", /^DTS-(X|HDMA:X)/.test(meta.audioCodecSel || ""));
+      add("3d", /(^|[. ])3D([. ]|$)/.test(title));
+      add("remux", medium === "Remux");
+      add("web", medium === "WEB-DL");
+      const fps = Number(((_a2 = blob.match(/Frame rate(?! mode)[^\n]*?(\d+(?:\.\d+)?)[^\n]*?FPS/i)) == null ? void 0 : _a2[1]) || 0);
+      add("hfr", fps >= 50 || /(50|60|120)fps/i.test(title));
+      add(`type_${type2}`, type2);
+      add("album", type2 === "音乐" && /album/i.test(title));
+      add("live", /live现场/i.test(small));
+      if (type2 === "剧集") {
+        add(`tv_${region}`, region);
+        add("tv_港台", ["香港", "台湾", "澳门"].includes(region));
+      }
+      ["DGB", "BeiTai", "FRDS"].forEach((team) => add(`team_${team}`, new RegExp(`-${team}`, "i").test(title)));
+      add("team_RL", /(RLWEB|RLeaves|RLTV|-R²|RL4B)$/i.test(title));
+      return tags;
+    }
+    const TAG_CHECKBOX_NAME = /^(tags\[(?:[14]\]\[)?\]|tag_list\[\]|span\[\])$/;
+    const FALLBACK_VALUES = { gy: 5, yy: 11, zz: 6, diy: 4, hdr10: 7, hdr10plus: 10, db: 8 };
+    function pickTagCheckboxes(boxes, tags, site) {
+      var _a2;
+      const usable = boxes.map((box, index) => ({
+        index,
+        value: box.value.trim().toLowerCase(),
+        // Drop icons and punctuation around the label.
+        text: box.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}+]+$/gu, ""),
+        ok: TAG_CHECKBOX_NAME.test(box.name)
+      })).filter((box) => box.ok);
+      const picked = /* @__PURE__ */ new Set();
+      for (const key of tags) {
+        const rule = TAG_RULES.find((r2) => r2.key === key);
+        let found = false;
+        if (rule && (!rule.listedOnly || (site == null ? void 0 : site[key]) !== void 0)) {
+          const exact = key === "hdr10" && usable.some((box) => /\bHDR10\b(?!\+)/i.test(box.text));
+          for (const box of usable) {
+            if (exact && /^HDR$/i.test(box.text))
+              continue;
+            if (!((_a2 = rule.values) == null ? void 0 : _a2.includes(box.value)) && !(box.text && rule.label.test(box.text)))
+              continue;
+            picked.add(box.index);
+            found = true;
+          }
+        }
+        if (found)
+          continue;
+        const listed = site == null ? void 0 : site[key];
+        const value = listed ?? (site ? void 0 : FALLBACK_VALUES[key]);
+        if (value === void 0)
+          continue;
+        for (const box of usable) {
+          if (box.value !== String(value).toLowerCase())
+            continue;
+          if (box.text) {
+            if (listed === void 0)
+              continue;
+            if (UPLOADER_ONLY.test(box.text) && !key.startsWith("team_"))
+              continue;
+            const about = TAG_RULES.filter((r2) => r2.label.test(box.text));
+            if (about.length && !about.some((r2) => r2.key === key || r2.family && r2.family === (rule == null ? void 0 : rule.family)))
+              continue;
+          }
+          picked.add(box.index);
+        }
+      }
+      return Array.from(picked).sort((a2, b) => a2 - b);
+    }
+    const NP = { diy: 4, gy: 5, zz: 6, hdr10: 7, hdr10plus: 7 };
+    const named = (name2) => `input[name="${name2}"][value="1"]`;
+    const NEXUS_SITE_TAGS = {
+      HaiDan: { diy: 4, yp: 7, gy: 5, yy: 10, zz: 3, noChineseAudio: 11, hdr10: 16, hdr10plus: 16, db: 15, "3d": 14 },
+      HDVideo: { ...NP, yy: 10, hdr10: 11, hdr10plus: 20, db: 12, complete: 17 },
+      UBits: { ...NP, yy: 11, yp: 17, hdr10: 9, hdr10plus: 10, "4kSdr": 7, effects: 12, dtsx: 16, atmos: 15, db: 8, complete: 20, hlg: 19 },
+      "WT-Sakura": { ...NP, yy: 12, yp: 22, hdr10plus: 10, db: 11, effects: 9 },
+      HITPT: { ...NP, yy: 8, db: 9 },
+      FreeFarm: { ...NP, "3d": 11, complete: 10, episode: 12, type_短剧: 8 },
+      PigGo: { ...NP, db: 9, complete: 13, "3d": 8, atmos: 12, team_DGB: 24 },
+      UltraHD: { ...NP, db: 9 },
+      CarPt: { ...NP },
+      Oshen: { ...NP },
+      DiscFan: { ...NP, yy: 8 },
+      PTsbao: { ...NP },
+      HDfans: { ...NP, yy: 10, yp: 21, db: 9, atmos: 12, complete: 23 },
+      "52MOVIE": { ...NP, yy: 8, db: 11, hdr10: 12, hdr10plus: 13, hdr: 7, complete: 10, type_动漫: 14 },
+      HDTime: { ...NP },
+      "1PTBA": { ...NP, yy: 11, db: 21, type_MV: 26, effects: 24 },
+      ZMPT: { ...NP, yp: 10, complete: 12 },
+      ICC: { ...NP },
+      CyanBug: { ...NP, db: 8 },
+      RS: { ...NP },
+      SoulVoice: { ...NP, db: 12, complete: 8, effects: 9 },
+      OKPT: { ...NP, en: 57, yy: 45, yz: 58, complete: 51, episode: 50, db: 8, effects: 12, atmos: 53 },
+      CrabPt: { gy: 5, yy: 6, zz: 7, diy: 4, complete: 8, episode: 9, hdr10: 11, hdr10plus: 11, db: 12, effects: 10, atmos: 13, type_动漫: 37 },
+      QingWa: { ...NP, yy: 8, yp: 11, complete: 14, hdr10plus: 13, db: 12, remux: 15 },
+      Panda: { ...NP, yy: 13, db: 8, hdr10plus: 9, complete: 10, effects: 12 },
+      KuFei: { ...NP, en: 8, type_动漫: 9, complete: 12 },
+      PTCafe: { complete: 3, gy: 7, yy: 8, zz: 9, db: 11, hdr10: 12, hdr10plus: 12, diy: 13, hfr: 15, team_BeiTai: 10, team_FRDS: 16 },
+      GTK: { ...NP },
+      麒麟: { ...NP, yz: 18, db: 8, complete: 16, episode: 19, "4k": 11, yp: 9 },
+      AGSV: { ...NP, yy: 21, db: 13, complete: 19, yz: 20, tv_欧美: 31, tv_韩国: 26 },
+      PTSkit: { always: 10, type_电影: 23, type_动漫: 44, type_短剧: 22, type_剧集: 140, type_游戏: 139 },
+      ECUST: { gy: 5, zz: 6, hdr10: 7, hdr10plus: 7, type_游戏: 9, type_学习: 4 },
+      iloli: { ...NP, yp: 9, episode: 21, effects: 22, yy: 23, yz: 18, hlg: 7, hdrVivid: 7, hdr10plus: 14, db: 13, atmos: 16 },
+      PTFans: { ...NP, db: 8 },
+      PTzone: { ...NP, complete: 9, episode: 8 },
+      影: {
+        "3d": named("tag_3d"),
+        zz: named("tag_chs_sub"),
+        yz: named("tag_eng_sub"),
+        gy: named("tag_chs_lang"),
+        yy: named("tag_yueyu"),
+        en: named("tag_eng_lang"),
+        complete: named("tag_complete"),
+        episode: named("tag_ep")
+      },
+      PTLGS: { ...NP, yp: 9, db: 8, web: 14, remux: 11, complete: 15, episode: 16, hfr: 19, effects: 10 },
+      NJTUPT: { gy: 5, zz: 6 },
+      HDClone: { ...NP },
+      HDBAO: { ...NP },
+      星陨阁: { ...NP, yz: 15, complete: 11, db: 8, effects: 18, tv_韩国: 14, tv_欧美: 13 },
+      财神: { ...NP, yy: 12, remux: 10, complete: 9, db: 11 },
+      唐门: { ...NP, yy: 10, db: 8, complete: 14, yz: 12, tv_韩国: 11 },
+      我好闲: { ...NP, hdr10: 9, hdr10plus: 10, "4kSdr": 8, db: 11, hlg: 12 },
+      下水道: { gy: 5, yy: 15, zz: 6, yp: 10, complete: 12, episode: 8, db: 14 },
+      柠檬不甜: { ...NP, yp: 9, "4k": 8 },
+      RailgunPT: { gy: 5, zz: 6, hdr10: 7, hdr10plus: 7 },
+      MyPT: { diy: 4, zz: 5, gy: 6, yy: 12, en: 16, complete: 13, tv_韩国: 11, tv_日本: 11, tv_大陆: 9, tv_港台: 8, tv_欧美: 10 },
+      "13City": { ...NP, yy: 13, "4k": 12, "1080p": 11, complete: 9, episode: 8, team_RL: 16, type_有声小说: 15 },
+      MARCH: { ...NP, yy: 10, hdr10: 14, hdr10plus: 15, db: 13, type_MV: 18, type_动漫: 12, complete: 8, episode: 2 },
+      NovaHD: { ...NP, yz: 11, db: 14, complete: 10, episode: 9, effects: 15 },
+      LuckPT: { ...NP, en: 22, yy: 14, hdr10: 19, hdr10plus: 18, db: 20, complete: 10, episode: 9, effects: 16 },
+      Tokyo: { ...NP, yz: 12, complete: 13, episode: 14, db: 9 },
+      ALing: { ...NP, gy: 12, yy: 13, db: 14 },
+      LongPT: { ...NP, yz: 9, complete: 8, db: 10, effects: 11, tv_韩国: 14, tv_欧美: 13 },
+      藏宝阁: { gy: 8, yz: 9, zz: 7, diy: 17, yp: 15, complete: 3, episode: 4, hdr10: 13, hdr10plus: 13, db: 14 },
+      自然: { ...NP, en: 8, yp: 12, yy: 9, db: 19, complete: 10, episode: 11, effects: 21 },
+      SBPT: { gy: 5, diy: 4, yp: 2, complete: 15, "3d": 7 },
+      慕雪阁: { complete: 26, episode: 12, yp: 27, db: 25, atmos: 35 },
+      YHPP: { ...NP, "4k": 15, "8k": 16, db: 13, effects: 12, complete: 18, atmos: 14 },
+      躺平: { ...NP, yy: 10, db: 9, complete: 19, episode: 21, effects: 8, type_动漫: 15 },
+      天枢: { ...NP },
+      BaoZi: { ...NP, yy: 8, hdr10: 14, hdr10plus: 15, db: 13, complete: 12, type_动漫: 11, type_MV: 18, album: 22, live: 20 }
+    };
     const EUROPEAN_COUNTRIES = /* @__PURE__ */ new Set([
       "阿尔巴尼亚",
       "安道尔",
@@ -7994,14 +8813,14 @@ ${meta.subtitle || ""}`);
       "不丹"
     ]);
     function extractPrimaryRegionFromDescr(descr) {
-      var _a;
+      var _a2;
       const m2 = String(descr || "").match(/(?:地.{0,5}?区|国.{0,5}?家|产.{0,5}?地|◎產.{0,5}?地)([^\r\n]+)/);
       if (!m2)
         return "";
-      return ((_a = m2[1].split("/")[0].split(":").pop()) == null ? void 0 : _a.trim()) || "";
+      return ((_a2 = m2[1].split("/")[0].split(":").pop()) == null ? void 0 : _a2.trim()) || "";
     }
     function pickFromMap(mapping, keys, ctx) {
-      var _a;
+      var _a2;
       if (!mapping)
         return void 0;
       let val = void 0;
@@ -8016,7 +8835,7 @@ ${meta.subtitle || ""}`);
       if (val === void 0 && mapping.defaultValue !== void 0) {
         val = mapping.defaultValue;
       }
-      if ((_a = mapping.titleOverrides) == null ? void 0 : _a.length) {
+      if ((_a2 = mapping.titleOverrides) == null ? void 0 : _a2.length) {
         for (const ov of mapping.titleOverrides) {
           if (matchesOverride(ov, ctx)) {
             val = ov.value;
@@ -8077,7 +8896,7 @@ ${ctx.descr}` : ctx.title;
       return keys;
     }
     function resolveNexusProfileValues(meta, profile) {
-      var _a, _b;
+      var _a2, _b;
       const out = [];
       const title = String(meta.title || "");
       const smallDescr = String(meta.smallDescr || meta.subtitle || "");
@@ -8087,7 +8906,8 @@ ${smallDescr}
 ${descr}
 ${meta.fullMediaInfo || ""}`;
       const labels = getMetaLabels(meta);
-      const isDiy = Boolean(labels.diy || /DIY|@/i.test(title));
+      const isDisc = meta.mediumSel === "UHD" || meta.mediumSel === "Blu-ray";
+      const isDiy = Boolean(labels.diy || isDisc && (profile.discDiyByAt ? /DIY|@/i : /DIY/i).test(title));
       const isDdp = /Dolby Digital Plus|E-?AC-?3/i.test(fullBlob) || /DD[P+]/i.test(title);
       const isAtmos = /Atmos/i.test(fullBlob);
       const isTrueHd = /True.?HD/i.test(fullBlob);
@@ -8117,7 +8937,7 @@ ${meta.fullMediaInfo || ""}`;
         if (spVal !== void 0) {
           push("specialcat", profile.specialcat.selector, spVal);
           usedSpecialcat = true;
-          if ((_a = profile.specialcatExtras) == null ? void 0 : _a.length) {
+          if ((_a2 = profile.specialcatExtras) == null ? void 0 : _a2.length) {
             for (const ex of profile.specialcatExtras) {
               if (!ex.whenPattern || new RegExp(ex.whenPattern, "i").test(title)) {
                 push("processingByMedium", ex.selector, ex.value);
@@ -8283,7 +9103,7 @@ ${meta.fullMediaInfo || ""}`;
       }
       if (profile.processingByHdr) {
         const cfg = profile.processingByHdr;
-        const val = labels.db ? cfg.db : labels.hdr10 ? cfg.hdr10 : labels.hdr10plus ? cfg.hdr10plus : cfg.defaultValue;
+        const val = labels.db ? (labels.hdr10 || labels.hdr10plus) && cfg.dbHdr || cfg.db : labels.hdr10 ? cfg.hdr10 : labels.hdr10plus ? cfg.hdr10plus : cfg.defaultValue;
         push("processingByHdr", cfg.selector, val);
       }
       if (profile.processingByYear && profile.processingByYear.mode === "buckets") {
@@ -8308,7 +9128,6 @@ ${meta.fullMediaInfo || ""}`;
       return out;
     }
     async function fillNexus(meta, config) {
-      var _a, _b;
       const formSelectors = {
         name: 'input[name="name"]',
         smallDescr: 'input[name="small_descr"], input[name="small_desc"], input[name="subhead"]',
@@ -8321,6 +9140,18 @@ ${meta.fullMediaInfo || ""}`;
       const titleVal = meta.targetTitle || meta.title || "";
       const smallDescrVal = meta.subtitle || meta.smallDescr || "";
       const descrVal = meta.description || "";
+      const mediaInfoBox = document.querySelector(
+        'textarea[name="technical_info"], textarea[name="media_info"], textarea[name="tr_nfo"]'
+      );
+      const screenshotsBox = document.querySelector('textarea[name="screenshots"]');
+      let content = buildNexusContent(meta, config.name, { mediaInfo: !!mediaInfoBox, screenshots: !!screenshotsBox });
+      const accepts = (box, value) => {
+        const squash = (text) => text.replace(/\s+/g, "");
+        return !!box && (!box.value.trim() || squash(box.value) === squash(value));
+      };
+      const boxes = { mediaInfo: accepts(mediaInfoBox, content.mediaInfo), screenshots: accepts(screenshotsBox, content.screenshots.join("")) };
+      if (boxes.mediaInfo !== !!mediaInfoBox || boxes.screenshots !== !!screenshotsBox)
+        content = buildNexusContent(meta, config.name, boxes);
       const nameInputSelector = overrides.nameInput || formSelectors.name;
       const forceSetNameField = (value) => {
         if (!value)
@@ -8343,10 +9174,10 @@ ${meta.fullMediaInfo || ""}`;
       forceSetNameField(titleVal);
       lockNameAfterFileInject();
       $$1(overrides.smallDescrInput || formSelectors.smallDescr).val(smallDescrVal);
-      $$1(overrides.descrInput || formSelectors.descr).val(descrVal);
+      $$1(overrides.descrInput || formSelectors.descr).val(content.description);
       try {
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || "") || "";
-        const imdbUrl = meta.imdbUrl || (imdbId ? `https://www.imdb.com/title/${imdbId}/` : "");
+        const imdbUrl = meta.imdbUrl || (imdbId ? `https://www.imdb.com/title/${imdbId}/` : "") || (config.name === "OurBits" ? meta.doubanUrl || "" : "");
         const imdbSel = overrides.imdbInput || formSelectors.imdb;
         $$1(imdbSel).each((_2, el) => {
           const input = el;
@@ -8364,7 +9195,7 @@ ${meta.fullMediaInfo || ""}`;
       try {
         const doubanId = meta.doubanId || extractDoubanId(meta.doubanUrl || "") || "";
         const doubanUrl = meta.doubanUrl || (doubanId ? `https://movie.douban.com/subject/${doubanId}/` : "");
-        const doubanSel = overrides.doubanInput || formSelectors.douban;
+        const doubanSel = overrides.doubanInput || (config.name === "KuFei" ? `${formSelectors.douban}, input[name="custom_fields[4][1]"]` : formSelectors.douban);
         const preferNumericDoubanId = ["TTG", "HDDolby", "BTSchool"].includes(config.name);
         $$1(doubanSel).each((_2, el) => {
           const input = el;
@@ -8389,37 +9220,21 @@ ${meta.fullMediaInfo || ""}`;
       } catch {
       }
       try {
-        const infos = getMediainfoPictureFromDescr(descrVal, { mediumSel: meta.mediumSel });
-        const techEl = document.querySelector(
-          'textarea[name="technical_info"], textarea[name="media_info"], textarea[name="tr_nfo"]'
-        );
-        if (techEl && !techEl.value.trim()) {
-          const mi = (meta.fullMediaInfo || infos.mediainfo || "").replace(/\[\/?(quote|code|size|font|color)[^\]]*\]/gi, "").trim();
-          if (mi) {
-            techEl.value = mi;
-            dispatchFormEvents(techEl);
-          }
-        }
-        const coverEl = document.querySelector('input[name="tr_cover_url"], input[name="cover"]');
-        if (coverEl && !coverEl.value.trim()) {
-          const posterUrl = ((_a = descrVal.match(/\[img\](\S*?)\[\/img\]/i)) == null ? void 0 : _a[1]) || ((_b = meta.images) == null ? void 0 : _b[0]) || "";
-          if (posterUrl) {
-            coverEl.value = posterUrl;
-            dispatchFormEvents(coverEl);
-          }
-        }
+        const fillEmpty = (el, value) => {
+          if (!el || el.value.trim() || !value)
+            return;
+          el.value = value;
+          dispatchFormEvents(el);
+        };
+        fillEmpty(mediaInfoBox, content.mediaInfo);
+        fillEmpty(document.querySelector('input[name="tr_cover_url"], input[name="cover"]'), content.poster);
+        fillEmpty(screenshotsBox, content.screenshots.join("\n"));
+        fillEmpty(document.querySelector('textarea[name="screen"]'), content.screenshots.join("\n"));
+        fillEmpty(document.querySelector('input[name="screenshot"]'), content.screenshots.join(","));
         const tmdbEl = document.querySelector('input[name="tmdb_url"], input[name="tmdb"]');
         if (tmdbEl && !tmdbEl.value.trim() && (meta.tmdbUrl || meta.tmdbId)) {
           tmdbEl.value = meta.tmdbUrl || `https://www.themoviedb.org/${meta.type === "剧集" ? "tv" : "movie"}/${meta.tmdbId}`;
           dispatchFormEvents(tmdbEl);
-        }
-        const screensEl = document.querySelector('textarea[name="screenshots"]');
-        if (screensEl && !screensEl.value.trim() && infos.picInfo) {
-          const urls = Array.from(infos.picInfo.matchAll(/\[img\](.*?)\[\/img\]/gi)).map((m2) => m2[1].trim()).filter(Boolean);
-          if (urls.length) {
-            screensEl.value = Array.from(new Set(urls)).join("\n");
-            dispatchFormEvents(screensEl);
-          }
         }
       } catch {
       }
@@ -8519,72 +9334,6 @@ ${meta.fullMediaInfo || ""}`;
         }
       };
       const profileHandledFields = /* @__PURE__ */ new Set();
-      const matchTeamOption = (select, titleStr, mode = "standard") => {
-        if (!titleStr)
-          return;
-        const opts = Array.from(select.options);
-        if (mode === "okpt") {
-          const okptTeams = [
-            ["M-team", /-(.*mteam|mpad|tnp|BMDru|MWEB)/i],
-            ["CMCT", /-(CMCT|cmctv)/i],
-            ["HDSky", /-(hds|.*@HDSky)/i],
-            ["CHDBits", /-(CHD|.*@CHDBits)|@CHDWEB/i],
-            ["OurBits", /(-Ao|-.*OurBits|-FLTTH|-IloveTV|OurTV|-IloveHD|OurPad|-MGs)$/i],
-            ["TTG", /-(WiKi|DoA|.*TTG|NGB|ARiN)/i],
-            ["HDChina", /-(HDC)/i],
-            ["PterClub", /-(Pter|.*Pter)/i],
-            ["HDHome", /(-hdh|.*@HDHome)/i],
-            ["PThome", /(-pthome|-pth|.*@pth)/i],
-            ["Audiences", /(-Audies|.*@Audies|-ADE|-ADWeb|.*@ADWeb)/i],
-            ["PTLGS", /(-PTLGS|.*@PTLGS)/i],
-            ["HDDolby", /-DBTV|-QHstudIo|Dream$|.*@dream/i],
-            ["FRDS", /-FRDS|@FRDS/i],
-            ["Ying", /Ying(WEB|DIY|TV|MV|MUSIC)?$/i],
-            ["Red Leaves", /(RLWEB|RLeaves|RLTV|-R²)$/i],
-            ["UBits", /@UBits|-UBits|-UBWEB/i],
-            ["AGSV", /AGSV(PT|E|WEB|REMUX|Rip|TV|DIY|MUS)?$/i]
-          ];
-          if (/PandaMoon|HDSpace|HDClub|LCHD/i.test(titleStr))
-            return;
-          for (const [label, re] of okptTeams) {
-            if (!re.test(titleStr))
-              continue;
-            const hit = opts.find((o2) => new RegExp(label, "i").test((o2.textContent || "").trim()));
-            if (hit) {
-              select.value = hit.value;
-              hit.selected = true;
-              dispatchFormEvents(select);
-              return;
-            }
-          }
-          return;
-        }
-        const tail = mode === "muxuege" ? titleStr.split(/Blu-ray/i).pop() || titleStr : titleStr.split(/(?:19|20)\d{2}/).pop() || titleStr;
-        const tailLower = tail.toLowerCase();
-        for (const opt of opts) {
-          const label = (opt.textContent || "").trim();
-          if (!label || label.length < 2 || /^(请选择|其他|其它|other|none|---)$/i.test(label))
-            continue;
-          if (label === "DIY" || label === "REMUX")
-            continue;
-          if (!tailLower.includes(label.toLowerCase()))
-            continue;
-          if (/PSY|LCHD/.test(tail) && label === "CHD")
-            continue;
-          if (/PandaMoon/.test(tail) && label === "Panda")
-            continue;
-          if (/HDSpace/i.test(tail) && /HDS/i.test(label))
-            continue;
-          if (/HDClub/i.test(tail) && /HDC/i.test(label))
-            continue;
-          if (/REPACK/i.test(tail) && /PACK/i.test(label))
-            continue;
-          select.value = opt.value;
-          opt.selected = true;
-          dispatchFormEvents(select);
-          return;
-        }
-      };
       if (config.nexusProfile) {
         const profile = config.nexusProfile;
         const assignments = resolveNexusProfileValues(meta, profile);
@@ -8621,7 +9370,7 @@ ${meta.fullMediaInfo || ""}`;
         };
         const hasSpecialcat = assignments.some((a2) => a2.field === "specialcat");
         const applyProfilePass = () => {
-          var _a2, _b2, _c, _d, _e, _f, _g, _h, _i;
+          var _a2, _b, _c, _d, _e, _f, _g, _h, _i;
           if (hasSpecialcat && profile.specialcatMode5) {
             $$1("tr.mode_4").hide();
             $$1("tr.mode_5").show();
@@ -8646,7 +9395,7 @@ ${meta.fullMediaInfo || ""}`;
             }
             if (applyFieldValue(sel, item.value)) {
               profileHandledFields.add(item.field);
-              if (item.field === "team" && ((_b2 = profile.team) == null ? void 0 : _b2.matchOption) !== false) {
+              if (item.field === "team" && ((_b = profile.team) == null ? void 0 : _b.matchOption) !== false) {
                 matchTeamOption(sel, titleVal, ((_c = profile.team) == null ? void 0 : _c.matchMode) || "standard");
               }
             }
@@ -8858,23 +9607,34 @@ ${descrVal}`));
       } catch {
       }
       try {
-        const labels = getMetaLabels(meta);
-        meta.labelInfo = labels;
+        meta.labelInfo = getMetaLabels(meta);
+        const tags = detectReleaseTags(meta);
+        const siteTags = NEXUS_SITE_TAGS[config.name];
+        const tick = (el) => {
+          if (el.checked)
+            return;
+          el.checked = true;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        };
         const retry2 = (fn, times = 8, delayMs = 220) => repeat(fn, times, delayMs);
         retry2(() => {
-          const inputs = Array.from(
-            document.querySelectorAll(
-              'input[type="checkbox"][name="tags[]"], input[type="checkbox"][name="tags[4][]"], input[type="checkbox"][name="span[]"]'
-            )
-          );
+          for (const [key, value] of Object.entries(siteTags || {})) {
+            if (typeof value !== "string" || !tags.has(key))
+              continue;
+            const el = document.querySelector(value);
+            if (el)
+              tick(el);
+          }
+          const inputs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter((el) => TAG_CHECKBOX_NAME.test(el.name));
           if (!inputs.length)
             return;
           const getInputText = (el) => {
             var _a2;
             let t2 = "";
             if (el.id) {
-              const labels2 = Array.from(document.querySelectorAll("label"));
-              const byFor = labels2.find((lb) => (lb.getAttribute("for") || "") === el.id);
+              const labels = Array.from(document.querySelectorAll("label"));
+              const byFor = labels.find((lb) => (lb.getAttribute("for") || "") === el.id);
               if (byFor)
                 t2 = byFor.textContent || "";
             }
@@ -8899,34 +9659,8 @@ ${descrVal}`));
             }
             return t2.replace(/\s+/g, " ").trim();
           };
-          const setTag = (on, semanticValues, numericFallbackValues, labelPattern) => {
-            if (!on)
-              return;
-            const semanticSet = new Set(semanticValues.map((v2) => v2.toLowerCase()));
-            const numericSet = new Set(numericFallbackValues);
-            for (const el of inputs) {
-              const val = (el.value || "").trim().toLowerCase();
-              const txt = getInputText(el);
-              const matchedBySemantic = semanticSet.has(val);
-              const matchedByLabel = !!txt && labelPattern.test(txt);
-              const matchedByNumericFallback = !txt && numericSet.has(val);
-              if (!matchedBySemantic && !matchedByLabel && !matchedByNumericFallback)
-                continue;
-              if (!el.checked) {
-                el.checked = true;
-                el.dispatchEvent(new Event("change", { bubbles: true }));
-                el.dispatchEvent(new Event("input", { bubbles: true }));
-              }
-            }
-          };
-          setTag(!!labels.gy, ["gy"], ["5"], /(国.?语|mandarin|国语配音|中文配音)/i);
-          setTag(!!labels.yy, ["yy"], ["11"], /(粤语|cantonese)/i);
-          setTag(!!labels.zz, ["zz"], ["6"], /(中字|中文字幕|chinese.?sub)/i);
-          setTag(!!labels.diy, ["diy"], ["4"], /(DIY|原盘DIY)/i);
-          setTag(!!labels.hdr10, ["hdr10"], ["7"], /(?:\bHDR10\b(?!\+)|^HDR$)/i);
-          setTag(!!labels.hdr10plus, ["hdrm"], ["10"], /(HDR10\+|HDR\+)/i);
-          setTag(!!labels.db, ["db"], ["8"], /(杜比视界|Dolby.?Vision|DoVi|\bDV\b)/i);
-          setTag(!!labels.complete, ["wj"], ["13"], /(完结|全集|pack|complete)/i);
+          const boxes2 = inputs.map((el) => ({ name: el.name, value: el.value || "", text: getInputText(el) }));
+          pickTagCheckboxes(boxes2, tags, siteTags).forEach((index) => tick(inputs[index]));
         });
       } catch {
       }
@@ -8958,7 +9692,7 @@ ${descrVal}`));
       }
     }
     async function parseGazelle(config, currentUrl) {
-      var _a;
+      var _a2;
       const selectors = {
         groupTitle: "#content .header h2",
         year: ".header h2 .year",
@@ -8984,7 +9718,7 @@ ${descrVal}`));
         images: cover ? [cover] : []
       };
       meta.type = "音乐";
-      const torrentId = ((_a = currentUrl.match(/torrentid=(\d+)/)) == null ? void 0 : _a[1]) || "";
+      const torrentId = ((_a2 = currentUrl.match(/torrentid=(\d+)/)) == null ? void 0 : _a2[1]) || "";
       if (torrentId) {
         const row = document.getElementById(`torrent_${torrentId}`) || document.getElementById(`torrent${torrentId}`);
         if (row) {
@@ -9019,7 +9753,7 @@ ${descrVal}`));
       return meta;
     }
     async function fillGazelle(meta, config) {
-      var _a;
+      var _a2;
       const nameInput = $$1('input[name="title"], input[name="name"]').first();
       const yearInput = $$1('input[name="year"]').first();
       const tagsInput = $$1('input[name="tags"]').first();
@@ -9038,7 +9772,7 @@ ${descrVal}`));
         }
       }
       if (tagsInput.length && meta.subtitle) {
-        const tagsPart = (_a = meta.subtitle.split("|").pop()) == null ? void 0 : _a.trim();
+        const tagsPart = (_a2 = meta.subtitle.split("|").pop()) == null ? void 0 : _a2.trim();
         if (tagsPart) {
           tagsInput.val(tagsPart.replace(/,\s*/g, ","));
           fire(tagsInput);
@@ -9151,18 +9885,18 @@ ${descrVal}`));
           const withCallbacks = {
             ...details,
             onload: (resp) => {
-              var _a;
-              (_a = details.onload) == null ? void 0 : _a.call(details, resp);
+              var _a2;
+              (_a2 = details.onload) == null ? void 0 : _a2.call(details, resp);
               resolve(resp);
             },
             onerror: (err) => {
-              var _a;
-              (_a = details.onerror) == null ? void 0 : _a.call(details, err);
+              var _a2;
+              (_a2 = details.onerror) == null ? void 0 : _a2.call(details, err);
               reject(err);
             },
             ontimeout: () => {
-              var _a;
-              (_a = details.ontimeout) == null ? void 0 : _a.call(details);
+              var _a2;
+              (_a2 = details.ontimeout) == null ? void 0 : _a2.call(details);
               reject(new Error("timeout"));
             }
           };
@@ -9294,6 +10028,7 @@ ${descrVal}`));
         ]
       },
       "PThome": {
+        "discDiyByAt": true,
         "type": {
           "selector": "type",
           "map": {
@@ -9767,6 +10502,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "19",
           "map": {
             "Atmos": "1",
             "DTS-X": "3",
@@ -10468,6 +11204,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "5",
           "map": {
             "8K": "6",
             "4K": "7",
@@ -10903,6 +11640,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "4",
           "map": {
             "8K": "4",
             "4K": "3",
@@ -10974,6 +11712,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[1]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -11003,6 +11742,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[1]",
+          "defaultValue": "6",
           "map": {
             "4K": "5",
             "1080p": "1",
@@ -11185,6 +11925,7 @@ ${descrVal}`));
         }
       },
       "WT-Sakura": {
+        "discDiyByAt": true,
         "type": {
           "selector": "type",
           "map": {
@@ -11596,6 +12337,16 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "minibd",
+              "value": "4"
+            },
+            {
+              "pattern": "hd.?dvd",
+              "value": "2"
+            }
+          ],
           "map": {
             "UHD": "11",
             "Blu-ray": "1",
@@ -11609,6 +12360,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -11622,6 +12374,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "16",
           "map": {
             "Atmos": "8",
             "DTS-X": "2",
@@ -11653,6 +12406,7 @@ ${descrVal}`));
         },
         "source": {
           "selector": "source_sel[4]",
+          "defaultValue": "6",
           "map": {
             "大陆": "7",
             "香港": "2",
@@ -11673,6 +12427,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "407",
+            "有声小说": "407",
             "电影": "401",
             "剧集": "402",
             "动漫": "403",
@@ -12326,6 +13082,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -12342,6 +13100,13 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
+          "defaultValue": "12",
           "map": {
             "UHD": "11",
             "Blu-ray": "1",
@@ -12355,6 +13120,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -12368,6 +13134,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "7",
           "map": {
             "Atmos": "13",
             "DTS-X": "7",
@@ -13010,6 +13777,12 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
           "map": {
             "UHD": "1",
             "Blu-ray": "1",
@@ -13022,6 +13795,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "10",
             "X265": "10",
@@ -13535,6 +14309,7 @@ ${descrVal}`));
       "PTzone": {
         "type": {
           "selector": "type",
+          "defaultValue": "408",
           "map": {
             "电影": "401",
             "剧集": "402",
@@ -13552,6 +14327,12 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "6"
+            }
+          ],
           "map": {
             "UHD": "10",
             "Blu-ray": "1",
@@ -13565,6 +14346,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -13578,6 +14360,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "7",
           "map": {
             "Atmos": "14",
             "DTS-X": "7",
@@ -13685,6 +14468,7 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -13761,6 +14545,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "5",
           "map": {
             "8K": "1",
             "4K": "2",
@@ -14281,6 +15066,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -14297,6 +15084,13 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
+          "defaultValue": "9",
           "map": {
             "UHD": "10",
             "Blu-ray": "1",
@@ -14310,6 +15104,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -14341,6 +15136,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -14357,6 +15154,13 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
+          "defaultValue": "9",
           "map": {
             "UHD": "1",
             "Blu-ray": "1",
@@ -14370,6 +15174,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -14517,6 +15322,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "11",
           "map": {
             "4K": "5",
             "1080p": "8",
@@ -14665,6 +15471,16 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "7"
+            },
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
           "map": {
             "UHD": "1",
             "Blu-ray": "1",
@@ -14678,6 +15494,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "11",
             "X265": "10",
@@ -14691,6 +15508,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "7",
           "map": {
             "8K": "0",
             "4K": "5",
@@ -14763,6 +15581,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "9",
           "map": {
             "8K": "8",
             "4K": "7",
@@ -14795,6 +15614,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -14811,6 +15632,17 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "7"
+            },
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
+          "defaultValue": "10",
           "map": {
             "UHD": "2",
             "Blu-ray": "1",
@@ -14824,6 +15656,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "2",
             "X265": "2",
@@ -14837,6 +15670,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "16",
           "map": {
             "Atmos": "12",
             "DTS-X": "16",
@@ -14877,6 +15711,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -14893,6 +15729,12 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "7"
+            }
+          ],
           "map": {
             "UHD": "10",
             "Blu-ray": "1",
@@ -14906,6 +15748,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -14919,6 +15762,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "16",
           "map": {
             "Atmos": "10",
             "DTS-X": "16",
@@ -14958,6 +15802,7 @@ ${descrVal}`));
       "下水道": {
         "type": {
           "selector": "type",
+          "defaultValue": "409",
           "map": {
             "电影": "401",
             "剧集": "402",
@@ -14975,6 +15820,17 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "defaultValue": "16",
+          "titleOverrides": [
+            {
+              "pattern": "hd.?dvd",
+              "value": "2"
+            },
+            {
+              "pattern": "minihd",
+              "value": "4"
+            }
+          ],
           "map": {
             "UHD": "1",
             "Blu-ray": "1",
@@ -14988,6 +15844,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -15001,6 +15858,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "7",
           "map": {
             "Atmos": "11",
             "DTS-X": "7",
@@ -15041,6 +15899,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "406",
             "动漫": "403",
@@ -15057,6 +15917,7 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "defaultValue": "10",
           "map": {
             "UHD": "6",
             "Blu-ray": "1",
@@ -15070,6 +15931,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "2",
             "X265": "2",
@@ -15083,6 +15945,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "13",
           "map": {
             "Atmos": "1",
             "DTS-X": "13",
@@ -15132,6 +15995,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -15161,6 +16026,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "6",
           "map": {
             "H265": "2",
             "X265": "2",
@@ -15174,6 +16040,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "9",
           "map": {
             "Atmos": "1",
             "DTS-X": "9",
@@ -15308,6 +16175,7 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "419",
             "电影": "404",
             "剧集": "405",
             "动漫": "407",
@@ -15320,6 +16188,12 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
           "map": {
             "UHD": "1",
             "Blu-ray": "1",
@@ -15333,6 +16207,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "5",
             "X265": "5",
@@ -15363,6 +16238,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "410",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -15379,6 +16256,12 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "2"
+            }
+          ],
           "map": {
             "UHD": "1",
             "Blu-ray": "1",
@@ -15423,6 +16306,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "410",
+            "有声小说": "410",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -15439,6 +16324,12 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "6"
+            }
+          ],
           "map": {
             "UHD": "10",
             "Blu-ray": "1",
@@ -15452,6 +16343,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -15465,6 +16357,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "15",
           "map": {
             "Atmos": "8",
             "DTS-X": "15",
@@ -15598,6 +16491,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -15614,6 +16509,13 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "7"
+            }
+          ],
+          "defaultValue": "11",
           "map": {
             "UHD": "2",
             "Blu-ray": "1",
@@ -15627,6 +16529,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "2",
             "X265": "7",
@@ -15640,7 +16543,9 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "7",
           "map": {
+            "OPUS": "18",
             "Atmos": "16",
             "DTS-X": "7",
             "DTS-HDMA:X 7.1": "7",
@@ -15768,6 +16673,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "409",
+            "有声小说": "409",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -15784,6 +16691,7 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "defaultValue": "16",
           "map": {
             "UHD": "2",
             "Blu-ray": "1",
@@ -15797,6 +16705,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "2",
             "X265": "2",
@@ -15810,6 +16719,7 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "11",
           "map": {
             "Atmos": "9",
             "DTS-X": "11",
@@ -15832,6 +16742,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "7",
           "map": {
             "8K": "6",
             "4K": "5",
@@ -15849,6 +16760,7 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "403",
             "电影": "401",
             "剧集": "402",
             "动漫": "404",
@@ -15865,6 +16777,12 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "3"
+            }
+          ],
           "map": {
             "UHD": "9",
             "Blu-ray": "7",
@@ -15892,6 +16810,7 @@ ${descrVal}`));
         "audio": {
           "selector": "audiocodec_sel[4]",
           "map": {
+            "OPUS": "6",
             "Atmos": "0",
             "DTS-X": "0",
             "DTS-HDMA:X 7.1": "0",
@@ -15930,6 +16849,17 @@ ${descrVal}`));
       "自然": {
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "10"
+            },
+            {
+              "pattern": "minibd",
+              "value": "11"
+            }
+          ],
+          "defaultValue": "6",
           "map": {
             "UHD": "1",
             "Blu-ray": "8",
@@ -15943,6 +16873,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -15956,7 +16887,9 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "17",
           "map": {
+            "OPUS": "16",
             "Atmos": "5",
             "DTS-X": "1",
             "DTS-HDMA:X 7.1": "17",
@@ -15978,6 +16911,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "7",
           "map": {
             "8K": "1",
             "4K": "2",
@@ -15996,6 +16930,7 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "402",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -16012,6 +16947,16 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "7"
+            },
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
           "map": {
             "UHD": "1",
             "Blu-ray": "1",
@@ -16025,6 +16970,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -16129,6 +17075,7 @@ ${descrVal}`));
         },
         "standard": {
           "selector": "standard_sel[4]",
+          "defaultValue": "5",
           "map": {
             "8K": "7",
             "4K": "6",
@@ -16250,6 +17197,8 @@ ${descrVal}`));
         "type": {
           "selector": "type",
           "map": {
+            "短剧": "402",
+            "有声小说": "411",
             "电影": "401",
             "剧集": "402",
             "动漫": "405",
@@ -16266,6 +17215,16 @@ ${descrVal}`));
         },
         "medium": {
           "selector": "medium_sel[4]",
+          "titleOverrides": [
+            {
+              "pattern": "dvdrip",
+              "value": "7"
+            },
+            {
+              "pattern": "minibd",
+              "value": "4"
+            }
+          ],
           "map": {
             "UHD": "10",
             "Blu-ray": "1",
@@ -16279,6 +17238,7 @@ ${descrVal}`));
         },
         "codec": {
           "selector": "codec_sel[4]",
+          "defaultValue": "5",
           "map": {
             "H265": "6",
             "X265": "6",
@@ -16292,7 +17252,9 @@ ${descrVal}`));
         },
         "audio": {
           "selector": "audiocodec_sel[4]",
+          "defaultValue": "7",
           "map": {
+            "OPUS": "18",
             "Atmos": "9",
             "DTS-X": "7",
             "DTS-HDMA:X 7.1": "7",
@@ -16604,6 +17566,13 @@ ${descrVal}`));
             "4K": "r4",
             "8K": "r5"
           }
+        },
+        "processingByHdr": {
+          "selector": "tr_hdr",
+          "db": "h1",
+          "dbHdr": "h3",
+          "hdr10": "h2",
+          "hdr10plus": "h2"
         },
         "team": {
           "selector": "tr_team",
@@ -17530,7 +18499,7 @@ ${descrVal}`));
       }
     }
     function getSearchName(name2, type2) {
-      var _a;
+      var _a2;
       let searchName = name2 || "";
       if (type2 === "音乐") {
         searchName = searchName.split("-").pop() || searchName;
@@ -17541,7 +18510,7 @@ ${descrVal}`));
         searchName = searchName.split(/S\d{1,3}/i)[0];
         searchName = searchName.replace(/(19|20)\d{2}/gi, "").trim();
       } else if (searchName.match(/(19|20)\d{2}/)) {
-        const year = (_a = searchName.match(/(19|20)\d{2}/g)) == null ? void 0 : _a.pop();
+        const year = (_a2 = searchName.match(/(19|20)\d{2}/g)) == null ? void 0 : _a2.pop();
         if (year)
           searchName = searchName.split(year)[0];
       }
@@ -17652,18 +18621,18 @@ ${descrVal}`));
       });
     };
     const resolveSearchName = (meta) => {
-      var _a;
+      var _a2;
       const searchNameRaw = getSearchName(meta.title || "", meta.type) || meta.title || "";
       if (!(meta.title || "").match(/S\d+/i))
         return searchNameRaw;
-      const number = (_a = (meta.title || "").match(/S(\d+)/i)) == null ? void 0 : _a[1];
+      const number = (_a2 = (meta.title || "").match(/S(\d+)/i)) == null ? void 0 : _a2[1];
       if (!number)
         return searchNameRaw;
       return `${searchNameRaw} Season ${parseInt(number, 10)}`;
     };
     const extractFromAnchor = (line) => {
-      var _a, _b;
-      const href = (_a = line.match(/href=["']([^"']+)["']/i)) == null ? void 0 : _a[1];
+      var _a2, _b;
+      const href = (_a2 = line.match(/href=["']([^"']+)["']/i)) == null ? void 0 : _a2[1];
       const text = (_b = line.match(/>([^<]+)<\/a>/i)) == null ? void 0 : _b[1];
       if (!href)
         return null;
@@ -17729,8 +18698,8 @@ ${descrVal}`));
       return url.replace(/torrents\?in=1&.*/i, "movies?search=&imdb={imdbid}");
     };
     const getQuickSearchPresetLabel = (line) => {
-      var _a;
-      const anchorText = (_a = line.match(/>([^<]+)<\/a>/i)) == null ? void 0 : _a[1];
+      var _a2;
+      const anchorText = (_a2 = line.match(/>([^<]+)<\/a>/i)) == null ? void 0 : _a2[1];
       if (anchorText)
         return anchorText.trim();
       const pipe = line.split("|");
@@ -17820,6 +18789,16 @@ ${descrVal}`));
       const links = items.map((it) => `<a href="${esc(it.url)}" target="_blank"${linkStyle}>${esc(it.name)}</a>`).join(separator);
       return `<div${align} style="${style}" class="${className}"><font color="${fontColor}">${label}${links}</font></div>`;
     };
+    const isSafeQuickSearchLine = (line) => {
+      var _a2;
+      if (line.trim().startsWith("#"))
+        return true;
+      const href = (_a2 = line.match(/href=["']([^"']+)["']/i)) == null ? void 0 : _a2[1];
+      if (href)
+        return /^https?:\/\//i.test(href.trim());
+      const url = line.slice(line.indexOf("|") + 1).trim();
+      return /^https?:\/\//i.test(url) && !/[<>"']/.test(url) && !/[<>]/.test(line);
+    };
     const FALLBACK_TMDB_API_KEY = "0f79586eb9d92afa2b7266f7928b055c";
     function getEffectiveTmdbApiKey(settings) {
       const k2 = ((settings == null ? void 0 : settings.tmdbApiKey) || "").trim();
@@ -17858,6 +18837,7 @@ ${descrVal}`));
       quickSearchPresets: [],
       enabledSites: SiteCatalogService.getDefaultEnabledSiteNames(),
       favoriteSites: ["PTer", "CHDBits", "HDSky", "CMCT", "Audiences", "BLU", "Tik", "KG", "SC", "TJUPT", "HDT"].filter((name2) => SiteCatalogService.getSupportedSiteNames().includes(name2)),
+      siteOrder: [],
       showSearchOnList: {
         PTP: true,
         HDB: false,
@@ -17876,8 +18856,8 @@ ${descrVal}`));
         const rename = (v2) => v2 === "pterclub" ? "PTer" : v2;
         const targetCapable = new Set(
           SiteCatalogService.getSupportedSites().filter((s2) => {
-            var _a;
-            return ((_a = s2.capabilities) == null ? void 0 : _a.target) !== false;
+            var _a2;
+            return ((_a2 = s2.capabilities) == null ? void 0 : _a2.target) !== false;
           }).map((s2) => s2.name)
         );
         const enabledSet = new Set((settings.enabledSites || []).map(rename).filter((x2) => targetCapable.has(x2)));
@@ -17897,6 +18877,7 @@ ${descrVal}`));
         }
         const enabledSites = Array.from(enabledSet);
         const favoriteSites = Array.from(favoriteSet);
+        const siteOrder = Array.from(new Set((Array.isArray(settings.siteOrder) ? settings.siteOrder : []).map(rename))).filter((x2) => targetCapable.has(x2));
         const listQuickSearch = settings.showSearchOnList;
         const showSearchOnList = {
           PTP: (listQuickSearch == null ? void 0 : listQuickSearch.PTP) === void 0 ? DEFAULT_SETTINGS.showSearchOnList.PTP : !!listQuickSearch.PTP,
@@ -17904,7 +18885,7 @@ ${descrVal}`));
           HDT: (listQuickSearch == null ? void 0 : listQuickSearch.HDT) === void 0 ? DEFAULT_SETTINGS.showSearchOnList.HDT : !!listQuickSearch.HDT
         };
         const filterForwardTargetsByType = settings.filterForwardTargetsByType === void 0 ? DEFAULT_SETTINGS.filterForwardTargetsByType : !!settings.filterForwardTargetsByType;
-        return { ...migrated, enabledSites, favoriteSites, showSearchOnList, filterForwardTargetsByType, schemaVersion: 3 };
+        return { ...migrated, enabledSites, favoriteSites, siteOrder, showSearchOnList, filterForwardTargetsByType, schemaVersion: 3 };
       }
       static async load() {
         return new Promise((resolve) => {
@@ -17945,6 +18926,7 @@ ${descrVal}`));
     __publicField(SettingsService, "KEY", "auto_feed_settings");
     const SettingsService$1 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
       __proto__: null,
+      DEFAULT_SETTINGS,
       FALLBACK_TMDB_API_KEY,
       SettingsService,
       getEffectiveTmdbApiKey
@@ -18042,7 +19024,7 @@ ${descrVal}`));
         return meta;
       }
       async fill(meta) {
-        var _a, _b, _c, _d;
+        var _a2, _b, _c, _d;
         this.log("Filling Unit3D form...");
         const cfg = this.config.selectors || {};
         const fire = (el) => {
@@ -18151,7 +19133,7 @@ ${descrVal}`));
         } catch {
         }
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || "") || "";
-        const imdbNo = ((_a = imdbId.match(/tt(\d+)/i)) == null ? void 0 : _a[1]) || "";
+        const imdbNo = ((_a2 = imdbId.match(/tt(\d+)/i)) == null ? void 0 : _a2[1]) || "";
         const isDocSeriesEarly = meta.type === "纪录" && /[^T]S\d+|E\d+/i.test(title);
         const isSeriesEarly = meta.type === "剧集" || meta.type === "综艺" || isDocSeriesEarly;
         const applyIds = () => {
@@ -18208,10 +19190,10 @@ ${descrVal}`));
                 url: api,
                 timeout: 6e3,
                 onload: (resp) => {
-                  var _a2, _b2, _c2, _d2, _e, _f;
+                  var _a3, _b2, _c2, _d2, _e, _f;
                   try {
                     const data = JSON.parse(resp.responseText || "{}");
-                    const movieId = (_b2 = (_a2 = data == null ? void 0 : data.movie_results) == null ? void 0 : _a2[0]) == null ? void 0 : _b2.id;
+                    const movieId = (_b2 = (_a3 = data == null ? void 0 : data.movie_results) == null ? void 0 : _a3[0]) == null ? void 0 : _b2.id;
                     const tvId = (_d2 = (_c2 = data == null ? void 0 : data.tv_results) == null ? void 0 : _c2[0]) == null ? void 0 : _d2.id;
                     const showId = (_f = (_e = data == null ? void 0 : data.tv_episode_results) == null ? void 0 : _e[0]) == null ? void 0 : _f.show_id;
                     const picked = movieId || tvId || showId;
@@ -18299,11 +19281,11 @@ ${descrVal}`));
               document.body.dataset.autofeedU3dAutocatHook = "1";
               autocat.addEventListener("change", () => {
                 setTimeout(() => {
-                  var _a2, _b2;
+                  var _a3, _b2;
                   applyIds();
                   try {
                     if (isSeriesLike) {
-                      const s2 = ((_a2 = title.match(/\bS(\d{1,2})\b/i)) == null ? void 0 : _a2[1]) || "";
+                      const s2 = ((_a3 = title.match(/\bS(\d{1,2})\b/i)) == null ? void 0 : _a3[1]) || "";
                       const e2 = ((_b2 = title.match(/\bE(\d{1,3})\b/i)) == null ? void 0 : _b2[1]) || "";
                       if (s2)
                         setAnyText(["input#season_number", 'input[name="season_number"]'], String(parseInt(s2, 10)));
@@ -18591,7 +19573,7 @@ ${descrVal}`));
     }
     class Unit3DClassicEngine extends Unit3DEngine {
       async parse() {
-        var _a, _b;
+        var _a2, _b;
         this.log("Parsing Unit3D Classic page...");
         const readHtmlBlockText = (el) => {
           if (!el)
@@ -18750,7 +19732,7 @@ ${fullMediaInfo}
           const tds = table.find("td").toArray();
           for (let i2 = 0; i2 < tds.length; i2++) {
             const key = (tds[i2].textContent || "").trim();
-            const nextText = (((_a = tds[i2 + 1]) == null ? void 0 : _a.textContent) || "").replace(/ *\n.*/gm, "").trim();
+            const nextText = (((_a2 = tds[i2 + 1]) == null ? void 0 : _a2.textContent) || "").replace(/ *\n.*/gm, "").trim();
             if (!key)
               continue;
             if (["副标题", "Subtitle", "Sub Title", "Sub-title"].includes(key) && nextText) {
@@ -18842,65 +19824,12 @@ ${fullMediaInfo}
         await super.fill(meta);
       }
     }
-    const regTeamName = {
-      MTeam: /-(.*mteam|mpad|tnp|BMDru|MWEB)/i,
-      CMCT: /-(CMCT|cmctv)/i,
-      HDSky: /-(hds|.*@HDSky)/i,
-      CHDBits: /-(CHD|.*@CHDBits)|@CHDWEB/i,
-      OurBits: /(-Ao|-.*OurBits|-FLTTH|-IloveTV|OurTV|-IloveHD|OurPad|-MGs)$/i,
-      TTG: /-(WiKi|DoA|.*TTG|NGB|ARiN)/i,
-      HDChina: /-(HDC)/i,
-      PTer: /-(Pter|.*Pter)/i,
-      HDHome: /(-hdh|.*@HDHome)/i,
-      PThome: /(-pthome|-pth|.*@pth)/i,
-      Audiences: /(-Audies|.*@Audies|-ADE|-ADWeb|.*@ADWeb)/i,
-      PTLGS: /(-PTLGS|.*@PTLGS)/i,
-      PuTao: /-putao/i,
-      NanYang: /-nytv/i,
-      TLFbits: /-tlf/i,
-      HDDolby: /-DBTV|-QHstudIo|Dream$|.*@dream/i,
-      FRDS: /-FRDS|@FRDS/i,
-      PigGo: /PigoHD|PigoWeb|PiGoNF/i,
-      CarPt: /CarPT/i,
-      HDVideo: /(-HDVWEB|-HDVMV)/i,
-      HDfans: /HDFans/i,
-      "WT-Sakura": /SakuraWEB|SakuraSUB|WScode/i,
-      HHClub: /HHWEB/i,
-      HaresClub: /Hares?WEB|HaresTV|DIY@Hares|-hares/i,
-      HDPt: /hdptweb/i,
-      Panda: /AilMWeb|-PANDA|@Panda/i,
-      UBits: /@UBits|-UBits|-UBWEB/i,
-      PTCafe: /CafeWEB|CafeTV|DIY@PTCafe/i,
-      影: /Ying(WEB|DIY|TV|MV|MUSIC)?$/i,
-      DaJiao: /DJWEB|DJTV/i,
-      OKPT: /OK(WEB|Web)?$/i,
-      AGSV: /AGSV(PT|E|WEB|REMUX|Rip|TV|DIY|MUS)?$/i,
-      TJUPT: /TJUPT$/i,
-      FileList: /Play(HD|SD|WEB|TV)$/i,
-      CrabPt: /XHBWeb$/i,
-      红叶: /(RLWEB|RLeaves|RLTV|-R²)$/i,
-      QingWa: /(FROG|FROGE|FROGWeb)$/i,
-      ZMPT: /ZmWeb|ZmPT/i,
-      LemonHD: /(-LHD|League(WEB|CD|NF|HD|TV|MV))$/i,
-      ptsbao: /-(FFans|sBao|FHDMV|OPS)/i,
-      麒麟: /-HDK(WEB|TV|MV|Game|DIY|ylin)/i,
-      "13City": /-(13City|.*13City)/i
-    };
-    function addThanks(descr, title) {
-      const thanksStr = "[quote][b][color=blue]{site}官组作品，感谢原制作者发布。[/color][/b][/quote]\n\n{descr}";
-      for (const key in regTeamName) {
-        if (title.match(regTeamName[key]) && !title.match(/PandaMoon|HDSpace|HDClub|LCHD/i)) {
-          descr = thanksStr.replace("{site}", key).replace("{descr}", descr);
-        }
-      }
-      return descr;
-    }
     class MTeamEngine extends BaseEngine {
       constructor(config, url) {
         super(config, url);
       }
       async parse() {
-        var _a;
+        var _a2;
         this.log("Parsing MTeam page...");
         const meta = {
           title: "",
@@ -18913,7 +19842,7 @@ ${fullMediaInfo}
         if (descrEl.length) {
           meta.description = htmlToBBCode(descrEl[0]);
         }
-        const torrentId = (_a = this.currentUrl.match(/detail\/(\d+)/)) == null ? void 0 : _a[1];
+        const torrentId = (_a2 = this.currentUrl.match(/detail\/(\d+)/)) == null ? void 0 : _a2[1];
         if (!torrentId) {
           this.error("Cannot find MTeam torrent id in URL.");
           return meta;
@@ -18981,11 +19910,11 @@ ${fullMediaInfo}
           meta.type = getType($$1('span[class*="ant-typography"]:contains(類別)').text());
           if (detail.mediainfo) {
             let mediainfo = detail.mediainfo;
-            meta.fullMediaInfo = mediainfo;
             try {
               mediainfo = decodeURIComponent(detail.mediainfo);
             } catch {
             }
+            meta.fullMediaInfo = mediainfo;
             let pictureInfo = "";
             try {
               const intro = meta.description.indexOf("◎简　　介");
@@ -19013,11 +19942,7 @@ ${mediainfo.trim()}
           }
           meta.description = meta.description.replace(/https:\/\/kp\.m-team\.cc.*?url=/gi, "");
           meta.description = meta.description.replace(/\n+/g, "\n");
-          meta.description = meta.description.replace(
-            /^\[quote\]\[b\]\[color=blue\]转自.*?，感谢原制作者发布。\[\/color\]\[\/b\]\[\/quote\]/i,
-            ""
-          );
-          meta.description = addThanks(meta.description, meta.title || "");
+          meta.description = withThanks(meta.description, meta.title || "");
         }
         this.log(`Parsed: ${meta.title}`);
         return meta;
@@ -19160,10 +20085,10 @@ ${mediainfo.trim()}
           input.dispatchEvent(new Event("change", { bubbles: true }));
         };
         const selectDropdownOption = async (tid, index, targetTitle) => {
-          var _a;
+          var _a2;
           const clickEvent = document.createEvent("MouseEvents");
           clickEvent.initEvent("mousedown", true, true);
-          (_a = document.getElementById(tid)) == null ? void 0 : _a.dispatchEvent(clickEvent);
+          (_a2 = document.getElementById(tid)) == null ? void 0 : _a2.dispatchEvent(clickEvent);
           await new Promise((resolve) => setTimeout(resolve, 100));
           const listHolder = document.querySelectorAll(".rc-virtual-list-holder")[index];
           if (!listHolder) {
@@ -19204,7 +20129,7 @@ ${mediainfo.trim()}
             });
           }
         };
-        const labels = getLabel(`${meta.smallDescr || meta.subtitle || ""}${meta.title}#separator#${meta.description}`);
+        const labels = getMetaLabels(meta);
         meta.labelInfo = labels;
         $$1("#category").wait(async () => {
           const nameInput = document.getElementById("name");
@@ -19250,14 +20175,9 @@ ${mediainfo.trim()}
             }
           }
           const mediainfoContainer = document.getElementById("mediainfo");
-          let mediainfo = "";
-          if (meta.fullMediaInfo) {
-            mediainfo = meta.fullMediaInfo;
-          } else {
-            mediainfo = getMediainfoPictureFromDescr(meta.description, { mediumSel: meta.mediumSel }).mediainfo;
-          }
+          const content = buildNexusContent(meta, this.siteName, { mediaInfo: !!mediainfoContainer, screenshots: false });
           if (mediainfoContainer)
-            setValue2(mediainfoContainer, mediainfo.trim());
+            setValue2(mediainfoContainer, content.mediaInfo);
           await selectDropdownOption("standard", 0, meta.standardSel || "1080p");
           await selectDropdownOption("videoCodec", 1, videoCodec);
           await selectDropdownOption("audioCodec", 2, audioCodec);
@@ -19270,7 +20190,7 @@ ${mediainfo.trim()}
           }
           editor.focus();
           const dataTransfer = new DataTransfer();
-          dataTransfer.setData("text/plain", meta.description);
+          dataTransfer.setData("text/plain", content.description);
           const pasteEvent = new ClipboardEvent("paste", {
             clipboardData: dataTransfer,
             bubbles: true,
@@ -19464,13 +20384,13 @@ ${mediainfo.trim()}
         const aliasSet = new Set(aliases.map((x2) => String(x2).toLowerCase()));
         const inputs = Array.from(document.querySelectorAll('input[type="checkbox"]'));
         const getText = (el) => {
-          var _a, _b;
+          var _a2, _b;
           if (el.id) {
             const byFor = document.querySelector(`label[for="${el.id}"]`);
             if (byFor == null ? void 0 : byFor.textContent)
               return byFor.textContent.trim();
           }
-          return (((_a = el.closest("label")) == null ? void 0 : _a.textContent) || ((_b = el.parentElement) == null ? void 0 : _b.textContent) || "").trim();
+          return (((_a2 = el.closest("label")) == null ? void 0 : _a2.textContent) || ((_b = el.parentElement) == null ? void 0 : _b.textContent) || "").trim();
         };
         inputs.forEach((el) => {
           const name2 = (el.name || "").toLowerCase();
@@ -19507,134 +20427,6 @@ ${mediainfo.trim()}
         });
       }
     }
-    const us_ue = [
-      "阿尔巴尼亚|安道尔|奥地利|俄罗斯|比利时|波黑|保加利亚|克罗地亚|塞浦路斯|捷克|丹麦|爱沙尼亚|法罗群岛[丹]|冰岛|芬兰|法国|德国|希腊|匈牙利|爱尔兰|意大利|拉脱维亚|列支敦士登|立陶宛|卢森堡|马其顿|马耳他|摩尔多瓦|摩纳哥|荷兰|挪威|波兰|葡萄牙|罗马尼亚|俄罗斯|圣马力诺|塞黑|斯洛伐克|斯洛文尼亚|西班牙|瑞典|瑞士|乌克兰|英国|梵蒂冈|美国|加拿大|澳大利亚|新西兰|西德|苏联|秘鲁|阿根廷|墨西哥"
-    ];
-    const us_ue_english = [
-      "Albania|Andorra|Austria|Russia|Belgium|Bosnia and Herzegovina|Bulgaria|Croatia|Cyprus|Czechia|Denmark|Estonia|Faroe Islands (Denmark)|Iceland|Finland|France|Germany|Greece|Hungary|Ireland|Italy|Latvia|Liechtenstein|Lithuania|Luxembourg|North Macedonia|Malta|Moldova|Monaco|Netherlands|Norway|Poland|Portugal|Romania|Russia|San Marino|Serbia|Slovakia|Slovenia|Spain|Sweden|Switzerland|Ukraine|United Kingdom|Vatican City|United States|Canada|Australia|New Zealand|West Germany|Soviet Union|Peru|Argentina|Mexico"
-    ];
-    function numToChinese(num) {
-      const chnNumChar = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
-      const chnUnitChar = ["", "十", "百", "千"];
-      let chnstr = "";
-      if (num > 0 && num < 100) {
-        const v2 = num % 10;
-        const q2 = Math.floor(num / 10);
-        if (num < 10) {
-          chnstr = chnNumChar[v2] + chnstr;
-        } else if (num === 10) {
-          chnstr = chnUnitChar[1];
-        } else if (num > 10 && num < 20) {
-          chnstr = "十" + chnNumChar[v2];
-        } else {
-          if (v2 === 0)
-            chnstr = chnNumChar[q2] + "十";
-          else
-            chnstr = chnNumChar[q2] + "十" + chnNumChar[v2];
-        }
-      }
-      return chnstr;
-    }
-    function getSmallDescrFromDescr(descr, name2, preferOriginalName = false) {
-      var _a;
-      let smallDescr = "";
-      let subStr = "";
-      const hasChinese = (value) => !!value && /[\u4e00-\u9fa5]/.test(value);
-      const getMatch = (pattern) => {
-        var _a2, _b;
-        return ((_b = (_a2 = descr.match(pattern)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim()) || null;
-      };
-      if (descr) {
-        const yiming = getMatch(/译.{0,5}名[ \t]*[:：]?([^\r\n]+)/);
-        const pianming = getMatch(/片.{0,5}名[ \t]*[:：]?([^\r\n]+)/);
-        let videoname = (preferOriginalName ? pianming || yiming : yiming || pianming) || "";
-        const backup = preferOriginalName ? yiming : pianming;
-        if (videoname && !hasChinese(videoname) && hasChinese(backup))
-          videoname = backup || videoname;
-        if (videoname) {
-          const episode = name2.match(/S(\d{2})E(\d{2})/i);
-          const season = name2.match(/S(\d{2})/i);
-          if (episode) {
-            subStr = ` *第${numToChinese(parseInt(episode[1], 10))}季 第${parseInt(episode[2], 10)}集*`;
-          } else if (season) {
-            subStr = ` *第${numToChinese(parseInt(season[1], 10))}季`;
-            const episodeCount = descr.match(/◎集.{1,10}数.*?(\d+)/);
-            subStr += episodeCount ? ` 全${parseInt(episodeCount[1], 10)}集*` : "*";
-          }
-          smallDescr = videoname + subStr;
-        }
-      }
-      if (descr.match(/类.{0,5}别[^\r\n]+/)) {
-        const typeStr = (((_a = descr.match(/类.*别([^\r\n]+)/)) == null ? void 0 : _a[1]) || "").trim().replace(/\//g, "");
-        smallDescr = `${smallDescr ? `${smallDescr} | ` : ""}类别：${typeStr}`;
-      }
-      return smallDescr.trim();
-    }
-    function getSourceSelFromDescr(descr) {
-      let region = "";
-      let regRegion = descr.match(/◎(地.{0,10}?区|国.{0,10}?家|产.{0,10}?地|◎產.{0,5}?地)([^\r\n]+)/);
-      if (!regRegion) {
-        regRegion = descr.match(/(地.{0,10}?区|国.{0,10}?家|产.{0,10}?地|◎產.{0,5}?地)([^\r\n]+)/);
-      }
-      if (regRegion) {
-        region = regRegion[2].split("/")[0].trim();
-        const reg = new RegExp(us_ue.join("|"), "i");
-        if (region.match(/香港/)) {
-          region = "香港";
-        } else if (region.match(/台湾|臺灣/)) {
-          region = "台湾";
-        } else if (region.match(/日本/)) {
-          region = "日本";
-        } else if (region.match(/韩国/)) {
-          region = "韩国";
-        } else if (region.match(/印度/) && !region.match(/印度尼西亚/)) {
-          region = "印度";
-        } else if (region.match(/中国|大陆/)) {
-          region = "大陆";
-        } else if (region.match(reg)) {
-          region = "欧美";
-        }
-      } else {
-        regRegion = descr.match(/Country: (.*)/);
-        if (regRegion) {
-          region = regRegion[1].trim();
-          const reg = new RegExp(us_ue_english.join("|"), "i");
-          if (region.match(reg)) {
-            region = "欧美";
-          }
-        }
-      }
-      return region;
-    }
-    function getSizeFromDescr(descr) {
-      var _a, _b;
-      let size = 0;
-      try {
-        if (descr.match(/disc.{1,10}size.*?([\d, ]+).*?bytes/i)) {
-          let val = ((_a = descr.match(/disc.{1,10}size.*?([\d,\. ]+).*?bytes/i)) == null ? void 0 : _a[1]) || "";
-          val = val.replace(/,|\.| /g, "");
-          size = parseInt(val, 10) / 1024 / 1024 / 1024;
-        } else if (descr.match(/size[^\d]{0,20}(\d+(?:\.\d+)?).+GiB/i)) {
-          size = parseFloat(((_b = descr.match(/size[^\d]{0,20}(\d+(?:\.\d+)?).+GiB/i)) == null ? void 0 : _b[1]) || "0");
-        }
-      } catch {
-      }
-      return size;
-    }
-    function dealImg350(picInfo) {
-      const imgs = picInfo.match(/\[img\].*?(jpg|png).*?\[\/img\]/g);
-      if (imgs) {
-        imgs.forEach((item) => {
-          var _a;
-          const imgUrl = ((_a = item.match(/http.*?(png|jpg)/)) == null ? void 0 : _a[0]) || "";
-          if (imgUrl.match(/ptpimg/)) {
-            const newImgs = `[url=${imgUrl}]${item.replace("[img]", "[img=350x350]")}[/url]`;
-            picInfo = picInfo.replace(item, newImgs);
-          }
-        });
-      }
-      return picInfo;
-    }
     class BHDEngine extends Unit3DEngine {
       constructor(config, url) {
         super(config, url);
@@ -19644,7 +20436,7 @@ ${mediainfo.trim()}
         return /\/torrents\/.+/i.test(url.pathname) || /\/library\/title\/.+/i.test(url.pathname);
       }
       async parse() {
-        var _a;
+        var _a2;
         this.log("Parsing BHD page...");
         const base = await super.parse();
         const meta = {
@@ -19661,7 +20453,7 @@ ${mediainfo.trim()}
           const tds = tbody.find("td").toArray();
           for (let i2 = 0; i2 < tds.length; i2++) {
             const key = (tds[i2].textContent || "").trim();
-            const nextText = (((_a = tds[i2 + 1]) == null ? void 0 : _a.textContent) || "").replace(/ *\n.*/gm, "").trim();
+            const nextText = (((_a2 = tds[i2 + 1]) == null ? void 0 : _a2.textContent) || "").replace(/ *\n.*/gm, "").trim();
             if (!key)
               continue;
             if (["副标题", "Subtitle", "Sub Title", "Sub-title"].includes(key) && nextText) {
@@ -19753,7 +20545,7 @@ ${mediainfo.trim()}
         return meta;
       }
       async fill(meta) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+        var _a2, _b, _c, _d, _e, _f, _g, _h, _i, _j;
         this.log("Filling BHD form...");
         const titleInput = document.getElementById("titleauto");
         if (titleInput)
@@ -19761,7 +20553,7 @@ ${mediainfo.trim()}
         await super.fill(meta);
         try {
           const announceText = $$1("h2").find("div").text().trim();
-          const announceUrl = ((_a = announceText.match(/https?:\/\/[^\s"'<>]+/)) == null ? void 0 : _a[0]) || announceText || null;
+          const announceUrl = ((_a2 = announceText.match(/https?:\/\/[^\s"'<>]+/)) == null ? void 0 : _a2[0]) || announceText || null;
           const { TorrentService: TorrentService2 } = await __vitePreload(() => Promise.resolve().then(() => TorrentService$1), false ? "__VITE_PRELOAD__" : void 0);
           const result = await TorrentService2.buildForwardTorrentFile(meta, this.siteName, announceUrl);
           if (result) {
@@ -19971,14 +20763,14 @@ ${mediainfo.trim()}
     }
     const norm$1 = (s2) => (s2 || "").replace(/\s+/g, " ").trim();
     function extractBaseFromDescr(blob) {
-      var _a;
+      var _a2;
       const patterns = [
         /◎片\s*名\s*([^\r\n]+)/i,
         /◎译\s*名\s*([^\r\n]+)/i,
         /(?:^|\n)Title\s*:\s*([^\r\n]+)/i
       ];
       for (const re of patterns) {
-        const m2 = (_a = blob.match(re)) == null ? void 0 : _a[1];
+        const m2 = (_a2 = blob.match(re)) == null ? void 0 : _a2[1];
         if (!m2)
           continue;
         const v2 = m2.split("/")[0].replace(/^\W+|\W+$/g, "").trim();
@@ -20007,10 +20799,10 @@ ${mediainfo.trim()}
       return t2.trim();
     }
     function extractYear$1(blob, title, preferred) {
-      var _a, _b, _c;
+      var _a2, _b, _c;
       if (preferred && /^(19|20)\d{2}$/.test(preferred))
         return preferred;
-      const fromTitle = ((_a = title.match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a[0]) || "";
+      const fromTitle = ((_a2 = title.match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a2[0]) || "";
       if (fromTitle)
         return fromTitle;
       const fromDescr = ((_b = blob.match(/◎年\s*代\s*([12]\d{3})/i)) == null ? void 0 : _b[1]) || ((_c = blob.match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _c[0]) || "";
@@ -20026,8 +20818,8 @@ ${mediainfo.trim()}
     const CHANNEL_TOKEN_SRC = "(?<![\\d.])(7\\.1|6\\.1|5\\.1|5\\.0|4\\.0|2\\.1|2\\.0|1\\.0)(?![\\d.]|\\s*(?:MiB|GiB|KiB|MB|GB|KB|kb\\/s|Mbps|fps|%|Hz|kHz|ms)\\b)";
     const CHANNEL_RE = new RegExp(CHANNEL_TOKEN_SRC, "i");
     function extractChannelToken(text) {
-      var _a;
-      return ((_a = text.match(CHANNEL_RE)) == null ? void 0 : _a[1]) || "";
+      var _a2;
+      return ((_a2 = text.match(CHANNEL_RE)) == null ? void 0 : _a2[1]) || "";
     }
     function normalizeAudioToken(audio, channels) {
       if (!audio)
@@ -20038,7 +20830,7 @@ ${mediainfo.trim()}
       return token.replace(/\s+/g, " ").trim();
     }
     function rebuildReleaseTitleFromMedia(meta, opts) {
-      var _a;
+      var _a2;
       const title = norm$1(meta.title || "");
       const blob = `${meta.description || ""}
 ${meta.fullMediaInfo || ""}
@@ -20117,7 +20909,7 @@ ${title}`;
         return null;
       const audioToken = normalizeAudioToken(audio, channels);
       const core = [baseNoYear, year, resolution, medium, video, audioToken].filter(Boolean).join(" ").replace(/ +/g, " ").trim();
-      const titleGroup = ((_a = title.match(/-([A-Za-z0-9][A-Za-z0-9._-]{1,40})$/)) == null ? void 0 : _a[1]) || "";
+      const titleGroup = ((_a2 = title.match(/-([A-Za-z0-9][A-Za-z0-9._-]{1,40})$/)) == null ? void 0 : _a2[1]) || "";
       const rawGroup = norm$1((opts == null ? void 0 : opts.releaseGroup) || titleGroup || (opts == null ? void 0 : opts.defaultGroup) || "");
       const group = rawGroup.replace(/[^A-Za-z0-9._-]/g, "");
       return group ? `${core}-${group}` : core;
@@ -20141,11 +20933,11 @@ ${title}`;
     }
     const cleanTitle = (name2) => name2.replace(/\[|\]|\(|\)|mkv$|mp4$/gi, "").trim();
     const extractAspectRatioText = (text) => {
-      var _a, _b;
+      var _a2, _b;
       const raw = String(text || "").replace(/\s+/g, " ").trim();
       if (!raw)
         return "";
-      const ratio = ((_a = raw.match(/(\d+(?:\.\d+)?\s*:\s*\d+(?:\.\d+)?)/)) == null ? void 0 : _a[1]) || "";
+      const ratio = ((_a2 = raw.match(/(\d+(?:\.\d+)?\s*:\s*\d+(?:\.\d+)?)/)) == null ? void 0 : _a2[1]) || "";
       if (ratio)
         return ratio.replace(/\s+/g, "");
       const dec = ((_b = raw.match(/\b(\d(?:\.\d{1,3})?)\b/)) == null ? void 0 : _b[1]) || "";
@@ -20157,9 +20949,9 @@ ${title}`;
       return raw;
     };
     const extractSynopsisFallback = (text) => {
-      var _a, _b;
+      var _a2, _b;
       const plain = String(text || "").replace(/\[\/?(quote|code|url|img|font|size|color|b|i|u|list|spoiler|mediainfo|hide)[^\]]*\]/gi, " ").replace(/https?:\/\/\S+/g, " ").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n");
-      const cn = ((_a = plain.match(/◎\s*简\s*介\s*[:：]?\s*([\s\S]{20,2000}?)(?=\n\s*◎|\n\s*(?:Format|Video|Audio|Screenshots?|Files?|Disc|Subtitle|Subtitles|Source)\b|$)/i)) == null ? void 0 : _a[1]) || "";
+      const cn = ((_a2 = plain.match(/◎\s*简\s*介\s*[:：]?\s*([\s\S]{20,2000}?)(?=\n\s*◎|\n\s*(?:Format|Video|Audio|Screenshots?|Files?|Disc|Subtitle|Subtitles|Source)\b|$)/i)) == null ? void 0 : _a2[1]) || "";
       if (cn.trim())
         return cn.trim();
       const en = ((_b = plain.match(/\b(?:Plot|Synopsis|Introduction|Summary)\b\s*[:：]?\s*([\s\S]{20,2000}?)(?=\n\s*(?:Format|Video|Audio|Screenshots?|Files?|Disc|Subtitle|Subtitles|Source)\b|$)/i)) == null ? void 0 : _b[1]) || "";
@@ -20167,8 +20959,8 @@ ${title}`;
     };
     const hasCjk = (text) => /[\u3400-\u9fff]/i.test(String(text || ""));
     const extractPosterFromDescription = (text) => {
-      var _a, _b;
-      return ((_b = (_a = String(text || "").match(/\[img\](https?:\/\/[^\]]+)\[\/img\]/i)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim()) || "";
+      var _a2, _b;
+      return ((_b = (_a2 = String(text || "").match(/\[img\](https?:\/\/[^\]]+)\[\/img\]/i)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim()) || "";
     };
     const parseImdbJsonLd$1 = (doc) => {
       const scripts2 = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'));
@@ -20191,7 +20983,7 @@ ${title}`;
       return null;
     };
     async function fetchPtpImdbBasics(imdbUrlOrId) {
-      var _a;
+      var _a2;
       const imdbId = extractImdbId(imdbUrlOrId || "");
       if (!imdbId)
         return { synopsis: "", poster: "" };
@@ -20217,7 +21009,7 @@ ${title}`;
         const json = parseImdbJsonLd$1(doc) || {};
         const synopsis = String((json == null ? void 0 : json.description) || "").trim();
         const img = json == null ? void 0 : json.image;
-        const poster = (typeof img === "string" ? img : "") || String((img == null ? void 0 : img.url) || (img == null ? void 0 : img.contentUrl) || "").trim() || ((_a = doc.querySelector('meta[property="og:image"]')) == null ? void 0 : _a.content) || "";
+        const poster = (typeof img === "string" ? img : "") || String((img == null ? void 0 : img.url) || (img == null ? void 0 : img.contentUrl) || "").trim() || ((_a2 = doc.querySelector('meta[property="og:image"]')) == null ? void 0 : _a2.content) || "";
         return { synopsis, poster: String(poster || "").trim() };
       } catch {
         return { synopsis: "", poster: "" };
@@ -20233,7 +21025,7 @@ ${title}`;
       return sourceText;
     };
     const getBlurayNameFromDescr$1 = (descr, name2, currentName) => {
-      var _a, _b, _c, _d;
+      var _a2, _b, _c, _d;
       let tempTitle = "";
       if (descr.match(/(2160)(P|I)/i)) {
         tempTitle += "2160p.Blu-ray ";
@@ -20255,7 +21047,7 @@ ${title}`;
       if (descr.match(/DTS:X[\s\S]{0,200}?7.1/i)) {
         tempTitle += "DTS-HD.MA.7.1";
       } else if (descr.match(/TrueHD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) {
-        tempTitle += `TrueHD.${(_a = descr.match(/TrueHD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _a[1]}`;
+        tempTitle += `TrueHD.${(_a2 = descr.match(/TrueHD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _a2[1]}`;
       } else if (descr.match(/DTS-HD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) {
         tempTitle += `DTS-HD.MA.${(_b = descr.match(/DTS-HD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _b[1]}`;
       } else if (descr.match(/LPCM[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) {
@@ -20291,7 +21083,7 @@ ${title}`;
         return !!name2 && releaseDesc.length > 60 && !!source;
       }
       async parse() {
-        var _a, _b, _c, _d, _e;
+        var _a2, _b, _c, _d, _e;
         this.log("Parsing PTP page...");
         const url = new URL(this.currentUrl);
         const torrentId = url.searchParams.get("torrentid") || "";
@@ -20391,7 +21183,7 @@ ${title}`;
             if (tmp.match(/Unique ID|DISC INFO:|.MPLS|General/i)) {
               fullMediaInfo = tmp;
               if (tmp.match(/Complete.*?name.*?(VOB|IFO)/i)) {
-                const next = (((_a = blockquotes[i2 + 1]) == null ? void 0 : _a.textContent) || "").trim();
+                const next = (((_a2 = blockquotes[i2 + 1]) == null ? void 0 : _a2.textContent) || "").trim();
                 if (tmp.match(/VOB/i)) {
                   fullMediaInfo = `${tmp}[/quote]
 
@@ -20582,9 +21374,9 @@ ${meta.fullMediaInfo || ""}`;
         return meta;
       }
       async fill(meta) {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a2, _b, _c, _d, _e, _f, _g;
         this.log("Filling PTP form...");
-        const announce = ((_a = $$1('input[value*="announce"]').val()) == null ? void 0 : _a.toString()) || null;
+        const announce = ((_a2 = $$1('input[value*="announce"]').val()) == null ? void 0 : _a2.toString()) || null;
         try {
           const { TorrentService: TorrentService2 } = await __vitePreload(() => Promise.resolve().then(() => TorrentService$1), false ? "__VITE_PRELOAD__" : void 0);
           const result = await TorrentService2.buildForwardTorrentFile(meta, this.siteName, announce);
@@ -20825,13 +21617,13 @@ ${miText}
         return isPage(url, "details.php") && hasIdQuery(url);
       }
       cleanHdbMediaInfo(raw) {
-        var _a, _b;
+        var _a2, _b;
         let text = String(raw || "").replace(/\r/g, "").trim();
         if (!text)
           return "";
         try {
           const doc = new DOMParser().parseFromString(text, "text/html");
-          const picked = ((_a = doc.querySelector("pre, code, textarea")) == null ? void 0 : _a.textContent) || ((_b = doc.body) == null ? void 0 : _b.textContent) || "";
+          const picked = ((_a2 = doc.querySelector("pre, code, textarea")) == null ? void 0 : _a2.textContent) || ((_b = doc.body) == null ? void 0 : _b.textContent) || "";
           if (picked && picked.trim().length > 40)
             text = picked;
         } catch {
@@ -20840,11 +21632,11 @@ ${miText}
         return /(General|Unique ID|Complete name|Video|Audio|Text|Format\s*:|Bit rate\s*:|Duration\s*:)/i.test(text) ? text : "";
       }
       getHdbReleaseNameFromMediaInfo(raw) {
-        var _a, _b;
+        var _a2, _b;
         const text = cleanMediaInfoText(raw);
         if (!text)
           return "";
-        const release = ((_a = text.match(/RELEASE\.?NAME\s*:\s*([^\r\n]+)/i)) == null ? void 0 : _a[1]) || ((_b = text.match(/Complete\s+name\s*:\s*([^\r\n]+)/i)) == null ? void 0 : _b[1]) || "";
+        const release = ((_a2 = text.match(/RELEASE\.?NAME\s*:\s*([^\r\n]+)/i)) == null ? void 0 : _a2[1]) || ((_b = text.match(/Complete\s+name\s*:\s*([^\r\n]+)/i)) == null ? void 0 : _b[1]) || "";
         if (!release)
           return "";
         let name2 = release.split(/[\\/]/).filter(Boolean).pop() || release;
@@ -20903,9 +21695,9 @@ Complete name : ${completeName}
 ${clean}`.trim();
       }
       async fetchHdbMediaInfo(details) {
-        var _a, _b;
+        var _a2, _b;
         try {
-          const href = ((_a = details == null ? void 0 : details.querySelector('a[href*="/details/mediainfo"]')) == null ? void 0 : _a.href) || ((_b = document.querySelector('a[href*="/details/mediainfo"]')) == null ? void 0 : _b.href) || "";
+          const href = ((_a2 = details == null ? void 0 : details.querySelector('a[href*="/details/mediainfo"]')) == null ? void 0 : _a2.href) || ((_b = document.querySelector('a[href*="/details/mediainfo"]')) == null ? void 0 : _b.href) || "";
           if (!href)
             return "";
           const url = new URL(href, this.currentUrl).href;
@@ -20947,12 +21739,12 @@ ${clean}`.trim();
         let descrEl;
         let synopsis = "";
         const findDescrByTags = () => {
-          var _a, _b;
+          var _a2, _b;
           const divs = Array.from(document.querySelectorAll("div"));
           for (const div of divs) {
             const text = (div.textContent || "").trim();
             if (text === "Tags") {
-              let descr = (_b = (_a = div.parentElement) == null ? void 0 : _a.parentElement) == null ? void 0 : _b.nextElementSibling;
+              let descr = (_b = (_a2 = div.parentElement) == null ? void 0 : _a2.parentElement) == null ? void 0 : _b.nextElementSibling;
               if (descr && descr.innerHTML.match(/Edit torrent/i)) {
                 descr = descr.previousElementSibling;
               }
@@ -21021,8 +21813,8 @@ ${wrapped.slice(insertPoint)}`;
           wrapped = wrapped.replace("Quote", "");
           description = wrapped.trim();
           description = description.replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, (_m, inner) => {
-            const compact = inner.replace(/\n{2,}/g, "\n").trim();
-            return `[quote]${compact}
+            const compact2 = inner.replace(/\n{2,}/g, "\n").trim();
+            return `[quote]${compact2}
 [/quote]`;
           });
         }
@@ -21204,8 +21996,8 @@ ${shots.map((u2) => `[img]${u2}[/img]`).join("\n")}`.trim();
           const picMatches = (meta.description || "").match(/\[img\](.*?)\[\/img\]/g);
           if (picMatches) {
             meta.images = picMatches.map((item) => {
-              var _a;
-              return (_a = item.match(/\[img\](.*?)\[\/img\]/)) == null ? void 0 : _a[1];
+              var _a2;
+              return (_a2 = item.match(/\[img\](.*?)\[\/img\]/)) == null ? void 0 : _a2[1];
             }).filter((v2) => !!v2);
           }
         } catch {
@@ -21214,7 +22006,7 @@ ${shots.map((u2) => `[img]${u2}[/img]`).join("\n")}`.trim();
         return meta;
       }
       async fill(meta) {
-        var _a;
+        var _a2;
         this.log("Filling HDB form...");
         try {
           const userHref = $$1('a[href*="userdetails"]').attr("href") || "";
@@ -21226,7 +22018,7 @@ ${shots.map((u2) => `[img]${u2}[/img]`).join("\n")}`.trim();
             for (let i2 = 0; i2 < tds.length; i2++) {
               const text = (tds[i2].textContent || "").trim();
               if (text.includes("Passkey")) {
-                passkey = (((_a = tds[i2].nextElementSibling) == null ? void 0 : _a.textContent) || "").trim();
+                passkey = (((_a2 = tds[i2].nextElementSibling) == null ? void 0 : _a2.textContent) || "").trim();
                 break;
               }
             }
@@ -21335,6 +22127,211 @@ ${info.picInfo}`.trim());
         }
       }
     }
+    const N$1 = "\n";
+    function simplifyMI(mediainfo_text, site) {
+      let simplifiedMI = "";
+      if (mediainfo_text.match(/QUICK SUMMARY/i)) {
+        return mediainfo_text;
+      }
+      if (mediainfo_text.match(/Disc INFO/i)) {
+        if (site == "HDT") {
+          return mediainfo_text;
+        }
+        simplifiedMI = full_bdinfo2summary(mediainfo_text);
+        return simplifiedMI;
+      }
+      if (!mediainfo_text.match(/Video[\S\s]{0,5}ID/)) {
+        return mediainfo_text;
+      }
+      const general_match = mediainfo_text.match(/(general[\s\S]*?)?video/i);
+      let general_info = general_match ? general_match[0].trim() : "";
+      general_info = get_general_info(general_info);
+      const release_date_match = mediainfo_text.match(/encode.{0,10}date.*?:(.*)/i);
+      if (release_date_match) {
+        const release_date = release_date_match[1].trim();
+        general_info += `Release date.......: ${release_date}`;
+      }
+      general_info += `${N$1}${N$1}`;
+      simplifiedMI += general_info;
+      let video_info = "";
+      try {
+        const match = mediainfo_text.match(/(video[\s\S]*?)audio/i);
+        video_info = match ? match[0].trim() : "";
+      } catch (err) {
+        const match = mediainfo_text.match(/(video[\s\S]*?)Forced/i);
+        video_info = match ? match[0].trim() : "";
+      }
+      video_info = get_video_info(video_info);
+      simplifiedMI += video_info;
+      let audio_info_full = "";
+      try {
+        const match = mediainfo_text.match(/(audio[\s\S]*?)(text)/i);
+        audio_info_full = match ? match[0].trim() : "";
+      } catch (err) {
+        const match = mediainfo_text.match(/(audio[\s\S]*?)(Forced|Alternate group)/i);
+        audio_info_full = match ? match[0].trim() : "";
+      }
+      const audio_infos = audio_info_full.split(/audio.*?\nid.*/i).filter((audio) => audio.length > 30);
+      for (let i2 = 0; i2 < audio_infos.length; i2++) {
+        const info = get_audio_info(audio_infos[i2]);
+        simplifiedMI += info;
+      }
+      try {
+        const text_match = mediainfo_text.match(/(text[\s\S]*)$/i);
+        if (text_match) {
+          const text_info = text_match[0].trim();
+          const text_infos = text_info.split(/text.*?\nid.*/i).filter((text) => text.length > 30);
+          for (let i2 = 0; i2 < text_infos.length; i2++) {
+            const subtitle_info = get_text_info(text_infos[i2]);
+            simplifiedMI += subtitle_info;
+          }
+        } else {
+          throw new Error("No text info");
+        }
+      } catch (err) {
+        const subtitle_text = `Subtitles..........: no`;
+        simplifiedMI += subtitle_text;
+      }
+      return simplifiedMI;
+    }
+    function get_general_info(general_info) {
+      var _a2;
+      let general_text = "General\n";
+      try {
+        const match = general_info.match(/Complete name.*?:(.*)/i);
+        if (match) {
+          const filename = (_a2 = match[1].split("/").pop()) == null ? void 0 : _a2.trim();
+          general_text += `Release Name.......: ${filename}${N$1}`;
+        }
+      } catch (err) {
+      }
+      try {
+        const match = general_info.match(/format.*:(.*)/i);
+        if (match) {
+          const format = match[1].trim();
+          general_text += `Container..........: ${format}${N$1}`;
+        }
+      } catch (err) {
+      }
+      try {
+        const match = general_info.match(/duration.*:(.*)/i);
+        if (match) {
+          const duration = match[1].trim();
+          general_text += `Duration...........: ${duration}${N$1}`;
+        }
+      } catch (err) {
+      }
+      try {
+        const match = general_info.match(/file.{0,5}size.*:(.*)/i);
+        if (match) {
+          const file_size = match[1].trim();
+          general_text += `Size...............: ${file_size}${N$1}`;
+        }
+      } catch (err) {
+      }
+      general_text += `Source(s)..........: ${N$1}`;
+      return general_text;
+    }
+    function get_video_info(video_info) {
+      var _a2, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+      let video_text = `Video${N$1}`;
+      try {
+        const codec = (_a2 = video_info.match(/format.*:(.*)/i)) == null ? void 0 : _a2[1].trim();
+        if (codec)
+          video_text += `Codec..............: ${codec}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const type2 = (_b = video_info.match(/scan.{0,5}type.*:(.*)/i)) == null ? void 0 : _b[1].trim();
+        if (type2)
+          video_text += `Type...............: ${type2}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const width = (_c = video_info.match(/width.*:(.*)/i)) == null ? void 0 : _c[1].trim();
+        const height = (_d = video_info.match(/height.*:(.*)/i)) == null ? void 0 : _d[1].trim();
+        if (width && height) {
+          const resolution = ((_e = width.replace(/ /g, "").match(/\d+/)) == null ? void 0 : _e[0]) + "x" + ((_f = height.replace(/ /g, "").match(/\d+/)) == null ? void 0 : _f[0]);
+          video_text += `Resolution.........: ${resolution}${N$1}`;
+        }
+      } catch (err) {
+      }
+      try {
+        const aspect_ratio = (_g = video_info.match(/display.{0,5}aspect.{0,5}ratio.*?:(.*)/i)) == null ? void 0 : _g[1].trim();
+        if (aspect_ratio)
+          video_text += `Aspect ratio.......: ${aspect_ratio}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const bit_rate = (_h = video_info.match(/bit.{0,5}rate(?!.*mode).*:(.*)/i)) == null ? void 0 : _h[1].trim();
+        if (bit_rate)
+          video_text += `Bit rate...........: ${bit_rate}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const hdr_format = (_i = video_info.match(/HDR FORMAT.*:(.*)/i)) == null ? void 0 : _i[1].trim();
+        if (hdr_format)
+          video_text += `HDR format.........: ${hdr_format}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const frame_rate = (_j = video_info.match(/frame.{0,5}rate.*:(.*fps)/i)) == null ? void 0 : _j[1].trim();
+        if (frame_rate)
+          video_text += `Frame rate.........: ${frame_rate}${N$1}`;
+      } catch (err) {
+      }
+      video_text += `${N$1}`;
+      return video_text;
+    }
+    function get_audio_info(audio_info) {
+      var _a2, _b, _c, _d, _e;
+      let audio_text = `Audio${N$1}`;
+      try {
+        const format = (_a2 = audio_info.match(/format.*:(.*)/i)) == null ? void 0 : _a2[1].trim();
+        if (format)
+          audio_text += `Format.............: ${format}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const channels = (_b = audio_info.match(/channel\(s\).*:(.*)/i)) == null ? void 0 : _b[1].trim();
+        if (channels)
+          audio_text += `Channels...........: ${channels}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const bit_rate = (_c = audio_info.match(/bit.{0,5}rate(?!.*mode).*:(.*)/i)) == null ? void 0 : _c[1].trim();
+        if (bit_rate)
+          audio_text += `Bit rate...........: ${bit_rate}${N$1}`;
+      } catch (err) {
+      }
+      try {
+        const language = (_d = audio_info.match(/language.*:(.*)/i)) == null ? void 0 : _d[1].trim();
+        if (language)
+          audio_text += `Language...........: ${language}`;
+      } catch (err) {
+      }
+      let title = "";
+      try {
+        title = ((_e = audio_info.match(/title.*:(.*)/i)) == null ? void 0 : _e[1].trim()) || "";
+      } catch (err) {
+        title = "";
+      }
+      audio_text += ` ${title}${N$1}${N$1}`;
+      return audio_text;
+    }
+    function get_text_info(text_info) {
+      var _a2, _b, _c;
+      const format = ((_a2 = text_info.match(/format.*:(.*)/i)) == null ? void 0 : _a2[1].trim()) || "";
+      const language = ((_b = text_info.match(/language.*:(.*)/i)) == null ? void 0 : _b[1].trim()) || "";
+      let title = "";
+      try {
+        title = ((_c = text_info.match(/title.*:(.*)/i)) == null ? void 0 : _c[1].trim()) || "";
+      } catch (err) {
+        title = "";
+      }
+      const subtitle_text = `Subtitles..........: ${language} ${format} ${title}${N$1}`;
+      return subtitle_text;
+    }
     function full_bdinfo2summary(descr) {
       if (!descr.match(/DISC INFO/)) {
         return descr.split(/\[\/quote\]/)[0].replace("[quote]", "");
@@ -21417,7 +22414,7 @@ ${info.picInfo}`.trim());
       }
       return quick_summary;
     }
-    const STORAGE_KEY = "auto_feed_current_meta";
+    const STORAGE_KEY$1 = "auto_feed_current_meta";
     const HANDOFF_PREFIX = "auto_feed_handoff_";
     const HANDOFF_TOKEN_PARAM = "autofeed_token";
     const HANDOFF_TTL_MS = 2 * 60 * 60 * 1e3;
@@ -21452,10 +22449,10 @@ ${info.picInfo}`.trim());
     };
     const StorageService = {
       async save(meta) {
-        await GMAdapter.setValue(STORAGE_KEY, JSON.stringify(meta));
+        await GMAdapter.setValue(STORAGE_KEY$1, JSON.stringify(meta));
       },
       async load() {
-        const data = await GMAdapter.getValue(STORAGE_KEY);
+        const data = await GMAdapter.getValue(STORAGE_KEY$1);
         if (!data)
           return null;
         try {
@@ -21466,7 +22463,7 @@ ${info.picInfo}`.trim());
         }
       },
       async clear() {
-        await GMAdapter.setValue(STORAGE_KEY, "");
+        await GMAdapter.setValue(STORAGE_KEY$1, "");
       },
       async savePendingForward(siteName) {
         const payload = {
@@ -21610,11 +22607,11 @@ ${info.picInfo}`.trim());
         return value.replace(/\._V1_[^.?]*(?=\.(?:jpg|jpeg|png|webp)(?:\?|$))/i, "._V1_");
       }
       static getPageCoverCandidates() {
-        var _a, _b;
+        var _a2, _b;
         const out = [];
         const htmlHosted = [];
         try {
-          const html = ((_a = document.documentElement) == null ? void 0 : _a.innerHTML) || "";
+          const html = ((_a2 = document.documentElement) == null ? void 0 : _a2.innerHTML) || "";
           const matches = html.match(
             /https?:\/\/(?:img\d+\.pixhost\.to\/images\/[^\s"'<>]+|t\d+\.pixhost\.to\/thumbs\/[^\s"'<>]+|(?:images\d?|thumbs\d?)\.imgbox\.com\/[^\s"'<>]+|ptpimg\.me\/[^\s"'<>]+\.(?:png|jpe?g|webp|gif)|img\.hdbits\.org\/[^\s"'<>]+|hdbimg\.com\/[^\s"'<>]+)(?:\?[^\s"'<>]*)?/gi
           ) || [];
@@ -21633,9 +22630,9 @@ ${info.picInfo}`.trim());
         ];
         selectors.forEach((sel) => {
           document.querySelectorAll(sel).forEach((node) => {
-            var _a2;
+            var _a3;
             const img = node;
-            const anchorHref = ((_a2 = img.closest("a")) == null ? void 0 : _a2.href) || "";
+            const anchorHref = ((_a3 = img.closest("a")) == null ? void 0 : _a3.href) || "";
             if (anchorHref)
               out.push(anchorHref);
             const onclick = img.getAttribute("onclick") || "";
@@ -21730,7 +22727,7 @@ ${info.picInfo}`.trim());
         return "";
       }
       static async fetchImdbPosterUrl(imdbUrl) {
-        var _a, _b;
+        var _a2, _b;
         const u2 = String(imdbUrl || "").trim();
         if (!u2)
           return "";
@@ -21757,7 +22754,7 @@ ${info.picInfo}`.trim());
             } catch {
             }
           }
-          const og = ((_a = doc.querySelector('meta[property="og:image"]')) == null ? void 0 : _a.content) || "";
+          const og = ((_a2 = doc.querySelector('meta[property="og:image"]')) == null ? void 0 : _a2.content) || "";
           if (og)
             return this.normalizeCoverUrl(this.normalizeAmazonPosterUrl(og));
           const quick = ((_b = html.match(/"image"\s*:\s*"([^"]+)"/i)) == null ? void 0 : _b[1]) || "";
@@ -21767,7 +22764,7 @@ ${info.picInfo}`.trim());
         }
       }
       static async fetchDoubanPosterUrl(doubanUrl) {
-        var _a, _b;
+        var _a2, _b;
         const u2 = String(doubanUrl || "").trim();
         if (!u2)
           return "";
@@ -21777,7 +22774,7 @@ ${info.picInfo}`.trim());
           if (!html)
             return "";
           const doc = new DOMParser().parseFromString(html, "text/html");
-          const img = ((_a = doc.querySelector("#mainpic img")) == null ? void 0 : _a.src) || "";
+          const img = ((_a2 = doc.querySelector("#mainpic img")) == null ? void 0 : _a2.src) || "";
           if (img)
             return this.normalizeCoverUrl(img);
           const og = ((_b = doc.querySelector('meta[property="og:image"]')) == null ? void 0 : _b.content) || "";
@@ -21787,8 +22784,8 @@ ${info.picInfo}`.trim());
         }
       }
       static async fetchOmdbPosterUrl(imdbUrlOrId) {
-        var _a;
-        const imdbId = ((_a = String(imdbUrlOrId || "").match(/tt\d+/i)) == null ? void 0 : _a[0]) || "";
+        var _a2;
+        const imdbId = ((_a2 = String(imdbUrlOrId || "").match(/tt\d+/i)) == null ? void 0 : _a2[0]) || "";
         if (!imdbId)
           return "";
         try {
@@ -21895,23 +22892,7 @@ ${info.picInfo}`.trim());
        * Matches logic from `get_full_size_picture_urls`
        */
       static getFullSizeUrl(url) {
-        let newUrl = url;
-        if (url.match(/(?:^|https?:\/\/)[ti]\.hdbits\.org\//i)) {
-          newUrl = newUrl.replace(/https?:\/\/t\.hdbits\.org\//i, "https://i.hdbits.org/").replace(/\.jpg(\?[^\s\]]*)?$/i, ".png$1");
-        } else if (url.match(/imgbox/)) {
-          newUrl = url.replace("thumbs2", "images2");
-          newUrl = newUrl.replace(/_t\.(png|jpg|jpeg|gif)(\?|$)/i, (_m, ext, tail) => `_o.${ext}${tail || ""}`);
-          newUrl = newUrl.replace("t.png", "o.png");
-        } else if (url.match(/pixhost/)) {
-          newUrl = url.replace("//t", "//img").replace("thumbs", "images");
-        } else if (url.match(/shewang.net|pterclub.net|img4k.net|img.hdhome.org|img.hdchina.org/)) {
-          newUrl = url.replace(/th.png/, "png").replace(/md.png/, "png");
-        } else if (url.match(/beyondhd.co\/(images|cache)/)) {
-          newUrl = url.replace(/th.png/, "png").replace(/md.png/, "png").replace("/t/", "/i/");
-        } else if (url.match(/tu.totheglory.im/)) {
-          newUrl = url.replace(/_thumb.png/, ".png");
-        }
-        return newUrl;
+        return getFullSizeImageUrl(url);
       }
       static isHdbImageUrl(url) {
         return /(?:^|https?:\/\/)[ti]\.hdbits\.org\//i.test(String(url || "").trim());
@@ -21979,12 +22960,12 @@ ${info.picInfo}`.trim());
             },
             data,
             onload: (response) => {
-              var _a;
+              var _a2;
               if (response.status !== 200) {
                 reject(`Response error ${response.status}`);
                 return;
               }
-              const list = (_a = response.response) == null ? void 0 : _a.map((item) => {
+              const list = (_a2 = response.response) == null ? void 0 : _a2.map((item) => {
                 return `[img]https://ptpimg.me/${item.code}.${item.ext}[/img]`;
               });
               resolve(list || []);
@@ -22039,12 +23020,12 @@ ${info.picInfo}`.trim());
               },
               data,
               onload: (response) => {
-                var _a;
+                var _a2;
                 if (response.status !== 200) {
                   reject(`Response error ${response.status}`);
                   return;
                 }
-                const data2 = (_a = response.response) == null ? void 0 : _a.image;
+                const data2 = (_a2 = response.response) == null ? void 0 : _a2.image;
                 if (data2 == null ? void 0 : data2.url) {
                   resolve(`[img]${data2.url}[/img]`);
                 } else {
@@ -22073,7 +23054,7 @@ ${info.picInfo}`.trim());
               },
               data,
               onload: (response) => {
-                var _a, _b, _c;
+                var _a2, _b, _c;
                 if (response.status !== 200) {
                   reject(`Response error ${response.status}`);
                   return;
@@ -22086,7 +23067,7 @@ ${info.picInfo}`.trim());
                   }
                 }
                 const data2 = body == null ? void 0 : body.data;
-                const uploadedUrl = ((_a = data2 == null ? void 0 : data2.image) == null ? void 0 : _a.url) || (data2 == null ? void 0 : data2.url) || (data2 == null ? void 0 : data2.display_url) || ((_b = data2 == null ? void 0 : data2.medium) == null ? void 0 : _b.url) || ((_c = data2 == null ? void 0 : data2.thumb) == null ? void 0 : _c.url) || "";
+                const uploadedUrl = ((_a2 = data2 == null ? void 0 : data2.image) == null ? void 0 : _a2.url) || (data2 == null ? void 0 : data2.url) || (data2 == null ? void 0 : data2.display_url) || ((_b = data2 == null ? void 0 : data2.medium) == null ? void 0 : _b.url) || ((_c = data2 == null ? void 0 : data2.thumb) == null ? void 0 : _c.url) || "";
                 if (uploadedUrl) {
                   resolve(`[img]${uploadedUrl}[/img]`);
                 } else {
@@ -22116,14 +23097,14 @@ ${info.picInfo}`.trim());
               },
               data,
               onload: (response) => {
-                var _a, _b, _c, _d, _e, _f;
+                var _a2, _b, _c, _d, _e, _f;
                 if (response.status !== 200) {
                   reject(`Response error ${response.status}`);
                   return;
                 }
                 const body = response.response || {};
                 const candidates = [
-                  (_a = body == null ? void 0 : body.image) == null ? void 0 : _a.url,
+                  (_a2 = body == null ? void 0 : body.image) == null ? void 0 : _a2.url,
                   (_b = body == null ? void 0 : body.image) == null ? void 0 : _b.url_viewer,
                   (_c = body == null ? void 0 : body.data) == null ? void 0 : _c.url,
                   (_e = (_d = body == null ? void 0 : body.data) == null ? void 0 : _d.image) == null ? void 0 : _e.url,
@@ -22230,7 +23211,7 @@ ${info.picInfo}`.trim());
        * dots between words, so keep that convention here.
        */
       static getHostikAlbumName(meta) {
-        var _a;
+        var _a2;
         const sourceText = [meta.fullMediaInfo, meta.description].map((value) => String(value || "")).filter(Boolean).join("\n");
         const releasePatterns = [
           /Disc Title\s*[:：]\s*([^\r\n\]]+)/i,
@@ -22242,7 +23223,7 @@ ${info.picInfo}`.trim());
         if (!raw) {
           for (const pattern of releasePatterns) {
             const match = sourceText.match(pattern);
-            if ((_a = match == null ? void 0 : match[1]) == null ? void 0 : _a.trim()) {
+            if ((_a2 = match == null ? void 0 : match[1]) == null ? void 0 : _a2.trim()) {
               raw = match[1].trim();
               break;
             }
@@ -22270,7 +23251,7 @@ ${info.picInfo}`.trim());
         }
       }
       static async createHostikAlbum(parentId, albumName) {
-        var _a;
+        var _a2;
         const response = await GMAdapter.xmlHttpRequest({
           method: "POST",
           url: new URL("/ws.php?format=json", window.location.origin).toString(),
@@ -22308,7 +23289,7 @@ ${info.picInfo}`.trim());
           const message = payload.error.message || payload.error.code || "unknown error";
           throw new Error(`Hostik album creation failed: ${message}`);
         }
-        const id = (_a = payload == null ? void 0 : payload.result) == null ? void 0 : _a.id;
+        const id = (_a2 = payload == null ? void 0 : payload.result) == null ? void 0 : _a2.id;
         if (id === void 0 || id === null || id === "") {
           throw new Error("Hostik album creation returned no album id");
         }
@@ -22563,7 +23544,7 @@ ${info.picInfo}`.trim());
         return /hostik\.cinematik\.net\/(?:i\.php\?\/upload\/|_data\/i\/upload\/|upload\/)/i.test(String(url || ""));
       }
       static getHostikImageKey(url) {
-        var _a;
+        var _a2;
         const raw = String(url || "").trim();
         if (!raw)
           return "";
@@ -22572,7 +23553,7 @@ ${info.picInfo}`.trim());
           const path = parsed.pathname === "/i.php" && parsed.search.startsWith("?/") ? parsed.search.slice(1) : parsed.pathname;
           return decodeURIComponent(path.split("/").pop() || "").replace(/-(?:sq|th|me|la|xl|sm)(?=\.[^.]+$)/i, "").toLowerCase();
         } catch {
-          return ((_a = raw.split("/").pop()) == null ? void 0 : _a.toLowerCase()) || "";
+          return ((_a2 = raw.split("/").pop()) == null ? void 0 : _a2.toLowerCase()) || "";
         }
       }
       static getHostikCoverScore(item, index) {
@@ -22741,8 +23722,8 @@ ${info.picInfo}`.trim());
         header.appendChild(closeBtn);
         const body = document.createElement("div");
         body.style.cssText = "padding:16px;overflow:auto;";
-        const wrap = document.createElement("div");
-        wrap.style.cssText = "display:flex;flex-direction:column;gap:8px;min-height:0;";
+        const wrap2 = document.createElement("div");
+        wrap2.style.cssText = "display:flex;flex-direction:column;gap:8px;min-height:0;";
         const bar = document.createElement("div");
         bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
         const label = document.createElement("div");
@@ -22763,9 +23744,9 @@ ${info.picInfo}`.trim());
         textarea.style.cssText = "width:100%;min-height:340px;resize:vertical;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-family:ui-monospace, SFMono-Regular, Menlo, monospace;font-size:12px;line-height:1.5;color:#111827;background:#f9fafb;";
         bar.appendChild(label);
         bar.appendChild(copyBtn);
-        wrap.appendChild(bar);
-        wrap.appendChild(textarea);
-        body.appendChild(wrap);
+        wrap2.appendChild(bar);
+        wrap2.appendChild(textarea);
+        body.appendChild(wrap2);
         panel.appendChild(header);
         panel.appendChild(body);
         overlay.appendChild(panel);
@@ -22776,12 +23757,12 @@ ${info.picInfo}`.trim());
         document.body.appendChild(overlay);
       }
       static async installHostikComposer(pending) {
-        var _a;
+        var _a2;
         const text = getUiText("en");
-        const expected = ((_a = pending == null ? void 0 : pending.urls) == null ? void 0 : _a.length) || 0;
+        const expected = ((_a2 = pending == null ? void 0 : pending.urls) == null ? void 0 : _a2.length) || 0;
         const readUploadProgress = () => {
-          var _a2;
-          const text2 = ((_a2 = document.body) == null ? void 0 : _a2.innerText) || "";
+          var _a3;
+          const text2 = ((_a3 = document.body) == null ? void 0 : _a3.innerText) || "";
           const match = text2.match(/Uploaded\s*:?\s*(\d+)\s*(?:\/|of)\s*(\d+)\s+files/i);
           if (!match)
             return null;
@@ -22945,8 +23926,8 @@ ${info.picInfo}`.trim());
         return target;
       }
       static guessImageMime(name2) {
-        var _a;
-        const ext = (_a = name2.split(".").pop()) == null ? void 0 : _a.toLowerCase();
+        var _a2;
+        const ext = (_a2 = name2.split(".").pop()) == null ? void 0 : _a2.toLowerCase();
         if (ext === "png")
           return "image/png";
         if (ext === "webp")
@@ -23227,7 +24208,7 @@ Blu-Ray runtime(s): {runtime}
       return uniq(raw.split(/[,/]/).map((x2) => mapCountryName$1(x2.trim())).filter(Boolean));
     }
     function extractLanguageFallback(text) {
-      var _a;
+      var _a2;
       const t2 = String(text || "");
       const out = [];
       try {
@@ -23240,7 +24221,7 @@ Blu-Ray runtime(s): {runtime}
       } catch {
       }
       try {
-        const fromCn = ((_a = t2.match(/◎语.{0,5}言\s*[:：]?\s*(.*)/i)) == null ? void 0 : _a[1]) || "";
+        const fromCn = ((_a2 = t2.match(/◎语.{0,5}言\s*[:：]?\s*(.*)/i)) == null ? void 0 : _a2[1]) || "";
         if (fromCn)
           out.push(...fromCn.split(/[\/,]/).map((x2) => x2.trim()).filter(Boolean));
       } catch {
@@ -23248,12 +24229,12 @@ Blu-Ray runtime(s): {runtime}
       return uniq(out).join(", ");
     }
     function parseLangListFromMedia$1(text, kind) {
-      var _a;
+      var _a2;
       const t2 = String(text || "");
       if (/DISC INFO:/i.test(t2)) {
         try {
           const blockRe = kind === "sub" ? /SUBTITLES:[\s\S]{0,300}?-----------([\s\S]*?)(?:FILES:|CHAPTERS:|\[\/quote\]|$)/i : /Audio:[\s\S]{0,300}?-----------([\s\S]*?)(?:SUBTITLES:|FILES:|CHAPTERS:|\[\/quote\]|$)/i;
-          const block = ((_a = t2.match(blockRe)) == null ? void 0 : _a[1]) || "";
+          const block = ((_a2 = t2.match(blockRe)) == null ? void 0 : _a2[1]) || "";
           const lines = block.split(/\r?\n/).map((x2) => x2.trim()).filter(Boolean);
           const langs = lines.map((line) => {
             const parts = line.split(/\s{2,}/).filter(Boolean);
@@ -23279,9 +24260,9 @@ Blu-Ray runtime(s): {runtime}
       return uniq(found);
     }
     function parseStepFromTitle() {
-      var _a, _b;
+      var _a2, _b;
       const title = String(document.title || "").trim();
-      const stepOf = ((_a = title.match(/Step\s*(\d+)\s*of\s*\d+/i)) == null ? void 0 : _a[1]) || "";
+      const stepOf = ((_a2 = title.match(/Step\s*(\d+)\s*of\s*\d+/i)) == null ? void 0 : _a2[1]) || "";
       if (stepOf) {
         const n2 = parseInt(stepOf, 10);
         return Number.isFinite(n2) ? n2 : 0;
@@ -23385,7 +24366,7 @@ Blu-Ray runtime(s): {runtime}
       }
     }
     async function fetchAkaTitleFromPtp(imdbUrl) {
-      var _a;
+      var _a2;
       const url = (imdbUrl || "").trim();
       if (!url)
         return "";
@@ -23393,7 +24374,7 @@ Blu-Ray runtime(s): {runtime}
         const api = `https://passthepopcorn.me/ajax.php?action=torrent_info&imdb=${encodeURIComponent(url)}&fast=1`;
         const text = await HtmlFetchService.getText(api);
         const data = JSON.parse(text || "[]");
-        if (Array.isArray(data) && data.length && ((_a = data[0]) == null ? void 0 : _a.title)) {
+        if (Array.isArray(data) && data.length && ((_a2 = data[0]) == null ? void 0 : _a2.title)) {
           return String(data[0].title).trim();
         }
       } catch {
@@ -23401,7 +24382,7 @@ Blu-Ray runtime(s): {runtime}
       return "";
     }
     async function fetchImdbDetails(imdbUrl) {
-      var _a, _b, _c, _d, _e, _f, _g, _h;
+      var _a2, _b, _c, _d, _e, _f, _g, _h;
       const empty = {
         title: "",
         year: "",
@@ -23422,10 +24403,10 @@ Blu-Ray runtime(s): {runtime}
       try {
         const doc = await HtmlFetchService.getDocument(imdbUrl, { headers: { "accept-language": "en-US,en;q=0.9" } });
         const json = parseImdbJsonLd(doc) || {};
-        const title = (((_a = doc.querySelector("h1")) == null ? void 0 : _a.textContent) || (json == null ? void 0 : json.name) || "").trim();
+        const title = (((_a2 = doc.querySelector("h1")) == null ? void 0 : _a2.textContent) || (json == null ? void 0 : json.name) || "").trim();
         const year = ((_c = (((_b = doc.querySelector("title")) == null ? void 0 : _b.textContent) || "").match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _c[0]) || ((_d = title.match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _d[0]) || "";
         const poster = (() => {
-          var _a2;
+          var _a3;
           const img = json == null ? void 0 : json.image;
           if (typeof img === "string")
             return img.trim();
@@ -23442,7 +24423,7 @@ Blu-Ray runtime(s): {runtime}
             return String(img.url).trim();
           if (img == null ? void 0 : img.contentUrl)
             return String(img.contentUrl).trim();
-          const og = ((_a2 = doc.querySelector('meta[property="og:image"]')) == null ? void 0 : _a2.content) || "";
+          const og = ((_a3 = doc.querySelector('meta[property="og:image"]')) == null ? void 0 : _a3.content) || "";
           return og.trim();
         })();
         const genres = (() => {
@@ -23521,7 +24502,7 @@ Blu-Ray runtime(s): {runtime}
       }
     }
     async function fetchOmdbDetailsByImdb(imdbUrlOrId) {
-      var _a;
+      var _a2;
       const empty = {
         title: "",
         year: "",
@@ -23550,7 +24531,7 @@ Blu-Ray runtime(s): {runtime}
         const language = String(data.Language || "").split(",").map((x2) => x2.trim()).filter(Boolean).join(", ");
         return {
           title: String(data.Title || "").trim(),
-          year: ((_a = String(data.Year || "").match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a[0]) || "",
+          year: ((_a2 = String(data.Year || "").match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a2[0]) || "",
           poster: String(data.Poster || "").trim() === "N/A" ? "" : String(data.Poster || "").trim(),
           genres: uniq(genres),
           date: String(data.Released || "").trim() === "N/A" ? "" : String(data.Released || "").trim(),
@@ -23567,19 +24548,19 @@ Blu-Ray runtime(s): {runtime}
       }
     }
     function extractSynopsisFromSource(text) {
-      var _a, _b;
+      var _a2, _b;
       const src = String(text || "");
       if (!src)
         return "";
       const plain = src.replace(/\[\/?(quote|code|url|img|font|size|color|b|i|u|list|spoiler)[^\]]*\]/gi, " ").replace(/https?:\/\/\S+/g, " ").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n");
-      const cnIntro = ((_a = plain.match(/◎\s*简\s*介\s*[:：]?\s*([\s\S]{20,1800}?)(?=\n\s*◎|\n\s*(?:Format|Video|Audio|字幕|Screenshots?|[A-Z][a-z]+:)|$)/i)) == null ? void 0 : _a[1]) || "";
+      const cnIntro = ((_a2 = plain.match(/◎\s*简\s*介\s*[:：]?\s*([\s\S]{20,1800}?)(?=\n\s*◎|\n\s*(?:Format|Video|Audio|字幕|Screenshots?|[A-Z][a-z]+:)|$)/i)) == null ? void 0 : _a2[1]) || "";
       if (cnIntro)
         return cnIntro.trim();
       const enIntro = ((_b = plain.match(/\b(?:Plot|Synopsis|Introduction)\b\s*[:：]?\s*([\s\S]{20,1800}?)(?=\n\s*(?:Format|Video|Audio|Screenshots?|[A-Z][a-z]+:)|$)/i)) == null ? void 0 : _b[1]) || "";
       return enIntro.trim();
     }
     async function fetchTmdbFallbackByImdb(imdbUrlOrId) {
-      var _a, _b;
+      var _a2, _b;
       const imdbId = extractImdbId(imdbUrlOrId);
       if (!imdbId)
         return { country: "", language: "", year: "" };
@@ -23607,7 +24588,7 @@ Blu-Ray runtime(s): {runtime}
           const language = uniq(
             (Array.isArray(d2 == null ? void 0 : d2.spoken_languages) ? d2.spoken_languages : []).map((x2) => String((x2 == null ? void 0 : x2.english_name) || (x2 == null ? void 0 : x2.name) || "").trim()).filter(Boolean)
           ).join(", ");
-          const year = ((_a = String((d2 == null ? void 0 : d2.release_date) || (movie == null ? void 0 : movie.release_date) || "").match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a[0]) || "";
+          const year = ((_a2 = String((d2 == null ? void 0 : d2.release_date) || (movie == null ? void 0 : movie.release_date) || "").match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a2[0]) || "";
           return { country, language, year };
         }
         if (tv == null ? void 0 : tv.id) {
@@ -23642,8 +24623,8 @@ Blu-Ray runtime(s): {runtime}
       const matches = String(descr || "").match(/\[img\](.*?)\[\/img\]/gi) || [];
       return uniq(
         matches.map((block) => {
-          var _a;
-          return ((_a = block.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _a[1]) || "";
+          var _a2;
+          return ((_a2 = block.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _a2[1]) || "";
         }).map((url) => ImageHostService.getFullSizeUrl(String(url || "").trim())).filter(Boolean)
       );
     }
@@ -23674,7 +24655,7 @@ Blu-Ray runtime(s): {runtime}
       });
     }
     async function pickPosterCandidate(urls) {
-      var _a;
+      var _a2;
       const candidates = uniq(urls.map((url) => String(url || "").trim()).filter(Boolean));
       if (!candidates.length)
         return "";
@@ -23685,7 +24666,7 @@ Blu-Ray runtime(s): {runtime}
           return areaDiff;
         return b.height / b.width - a2.height / a2.width;
       });
-      return ((_a = posters[0]) == null ? void 0 : _a.url) || "";
+      return ((_a2 = posters[0]) == null ? void 0 : _a2.url) || "";
     }
     async function resolveKgPoster(meta, imdbPoster, mergedDescr) {
       if (imdbPoster)
@@ -23711,23 +24692,23 @@ Blu-Ray runtime(s): {runtime}
       return uniq(out);
     }
     function extractSubtitleListFromMediainfo(descr) {
-      var _a;
+      var _a2;
       const out = [];
       const text = String(descr || "");
-      const block = ((_a = text.match(/Text(.*#\d+)?\nid[\s\S]*/i)) == null ? void 0 : _a[0]) || "";
+      const block = ((_a2 = text.match(/Text(.*#\d+)?\nid[\s\S]*/i)) == null ? void 0 : _a2[0]) || "";
       block.split(/text/i).forEach((seg) => {
-        var _a2, _b;
-        const lang = ((_b = (_a2 = seg.match(/Language.*?:(.*)/i)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim()) || "";
+        var _a3, _b;
+        const lang = ((_b = (_a3 = seg.match(/Language.*?:(.*)/i)) == null ? void 0 : _a3[1]) == null ? void 0 : _b.trim()) || "";
         if (lang)
           out.push(lang);
       });
       return uniq(out);
     }
     function buildKgGenericRipSpecs(meta) {
-      var _a, _b, _c, _d, _e, _f;
+      var _a2, _b, _c, _d, _e, _f;
       const blob = `${meta.fullMediaInfo || ""}
 ${meta.description || ""}`;
-      const runtime = ((_c = (_b = (_a = blob.match(/Duration\s*:\s*(.*)/i)) == null ? void 0 : _a[1]) == null ? void 0 : _b.split(/\r?\n/)[0]) == null ? void 0 : _c.trim()) || ((_f = (_e = (_d = blob.match(/Length:\s*(.*)/i)) == null ? void 0 : _d[1]) == null ? void 0 : _e.split(/\r?\n/)[0]) == null ? void 0 : _f.trim()) || "";
+      const runtime = ((_c = (_b = (_a2 = blob.match(/Duration\s*:\s*(.*)/i)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.split(/\r?\n/)[0]) == null ? void 0 : _c.trim()) || ((_f = (_e = (_d = blob.match(/Length:\s*(.*)/i)) == null ? void 0 : _d[1]) == null ? void 0 : _e.split(/\r?\n/)[0]) == null ? void 0 : _f.trim()) || "";
       const source = meta.mediumSel || "";
       const resolution = meta.standardSel || "";
       const audio = meta.audioCodecSel || "";
@@ -23806,7 +24787,7 @@ ${meta.description || ""}`, meta.title);
       return pool.reduce((best, cur) => cur.length > best.length ? cur : best, pool[0]).trim();
     }
     function buildKgRipspecs(meta) {
-      var _a, _b, _c, _d, _e, _f, _g;
+      var _a2, _b, _c, _d, _e, _f, _g;
       const descr = `${meta.fullMediaInfo || ""}
 ${meta.description || ""}`.trim();
       const medium = resolveKgMedium(meta);
@@ -23818,7 +24799,7 @@ ${meta.description || ""}`.trim();
         const size = getSizeFromDescr(`${descr}
 ${summary}`);
         const sizeTag = size > 0 && size <= 23.28 ? "BD25" : "BD50";
-        const channels = ((_a = (meta.title || "").match(/(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _a[1]) || "";
+        const channels = ((_a2 = (meta.title || "").match(/(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _a2[1]) || "";
         const runtime = ((_c = (_b = descr.match(/DISC INFO[\s\S]*PLAYLIST[\s\S]{3,90}?Length:(.*)/i)) == null ? void 0 : _b[1]) == null ? void 0 : _c.trim()) || ((_d = summary.match(/Length:.*(\d+:\d+:\d+)/i)) == null ? void 0 : _d[1]) || "";
         const bluray = formatTpl(KG_BLURAY_BASE_CONTENT, {
           label: "",
@@ -23919,7 +24900,7 @@ ${summary}`);
     async function buildKgTorrentFile(meta, announce) {
       const { TorrentService: TorrentService2 } = await __vitePreload(() => Promise.resolve().then(() => TorrentService$1));
       const buildBlobFromTorrent = (r2, forwardAnnounce, forwardSite) => {
-        var _a, _b, _c;
+        var _a2, _b, _c;
         let name2 = "";
         let payload = r2;
         if (forwardSite && forwardSite !== "hdb-task") {
@@ -23939,7 +24920,7 @@ ${summary}`);
           newTorrent += `8:announce${announceUrl.length}:${announceUrl}`;
           if (payload.match(/13:creation date/)) {
             try {
-              const date = ((_a = payload.match(/13:creation datei(\d+)e/)) == null ? void 0 : _a[1]) || "";
+              const date = ((_a2 = payload.match(/13:creation datei(\d+)e/)) == null ? void 0 : _a2[1]) || "";
               if (date) {
                 const next = parseInt(date, 10) + 600 + Math.floor(Math.random() * 600);
                 newTorrent += `13:creation datei${next.toString()}e`;
@@ -24011,7 +24992,7 @@ ${summary}`);
       return { file: new window.File([built.blob], filename, { type: built.blob.type }), filename };
     }
     function fillKgTorrentLegacy(file) {
-      var _a, _b;
+      var _a2, _b;
       const input = document.querySelector('form[action*="takeupload"] input[type="file"][name="file"]') || document.querySelector('form[action*="takeupload"] input[type="file"]') || document.querySelector('input[name="file"]') || document.querySelector('input[type="file"][name="file"]') || document.querySelector('input[type="file"]');
       if (!input)
         return false;
@@ -24035,7 +25016,7 @@ ${summary}`);
         container.items.add(file);
         let assigned = false;
         try {
-          const setter = (_a = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files")) == null ? void 0 : _a.set;
+          const setter = (_a2 = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files")) == null ? void 0 : _a2.set;
           if (setter) {
             setter.call(input, container.files);
             assigned = true;
@@ -24137,7 +25118,7 @@ ${summary}`);
       });
     }
     async function fillKgStep2(workingMeta, title, baseImdbUrl) {
-      var _a, _b, _c;
+      var _a2, _b, _c;
       const titleInput = document.querySelector('input[name="title"]') || document.querySelector('input[name="name"]') || document.querySelector("input#title") || document.querySelector("input#name");
       const linkInput = document.querySelector('input[name="link"]') || document.querySelector('input[name="internet"]');
       const yearInput = document.querySelector('input[name="year"]') || document.querySelector("input#year");
@@ -24184,7 +25165,7 @@ ${workingMeta.description || ""}`;
       const imdbCast = imdb.cast || omdb.cast;
       const imdbEnDescr = imdb.enDescr || omdb.enDescr || extractSynopsisFromSource(mergedSource);
       const imdbPoster = imdb.poster || omdb.poster;
-      const displayYear = imdbYear || normalizeYearText(tmdb.year) || normalizeYearText(((_a = (workingMeta.title || "").match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a[0]) || "");
+      const displayYear = imdbYear || normalizeYearText(tmdb.year) || normalizeYearText(((_a2 = (workingMeta.title || "").match(/\b(19|20)\d{2}\b/)) == null ? void 0 : _a2[0]) || "");
       const mediaLang = uniq([
         ...parseLangListFromMedia$1(mergedSource, "audio"),
         ...parseLangListFromMedia$1(mergedSource, "sub")
@@ -24290,9 +25271,9 @@ ${workingMeta.description || ""}`;
       }, ms));
     }
     async function fillKgStep3(workingMeta) {
-      var _a;
+      var _a2;
       const { StorageService: StorageService2 } = await __vitePreload(() => Promise.resolve().then(() => StorageService$1));
-      const announce = ((_a = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a.value) || "";
+      const announce = ((_a2 = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a2.value) || "";
       const cached = await StorageService2.load();
       let built = null;
       try {
@@ -24328,7 +25309,7 @@ ${workingMeta.description || ""}`;
       }
     }
     async function parseKG(_config, currentUrl) {
-      var _a;
+      var _a2;
       let title = $$1("h1").first().text().trim();
       if (/reqdetails/i.test(currentUrl)) {
         title = title.replace(/\(.*\)|Request for/gi, "").trim();
@@ -24396,7 +25377,7 @@ ${imgsStr}`;
             } catch {
               const h2 = $$1("h1").first().text().trim();
               if (h2.includes("-"))
-                meta.title = ((_a = h2.split("-").pop()) == null ? void 0 : _a.trim()) || meta.title;
+                meta.title = ((_a2 = h2.split("-").pop()) == null ? void 0 : _a2.trim()) || meta.title;
               const text = cleanMediaInfoText((next.textContent || "").trim());
               if (text) {
                 meta.fullMediaInfo = text;
@@ -24456,12 +25437,12 @@ ${imgsStr}`;
       }
     };
     const shouldContinue = () => {
-      var _a;
+      var _a2;
       try {
         const raw = sessionStorage.getItem(KG_CONTINUE_KEY);
         if (!raw)
           return false;
-        const at = Number(((_a = JSON.parse(raw || "{}")) == null ? void 0 : _a.at) || 0);
+        const at = Number(((_a2 = JSON.parse(raw || "{}")) == null ? void 0 : _a2.at) || 0);
         if (!Number.isFinite(at) || at <= 0)
           return false;
         if (Date.now() - at > KG_CONTINUE_TTL_MS) {
@@ -24569,12 +25550,12 @@ ${imgsStr}`;
         return /\/t\/\d+(?:\/|$)/i.test(url.pathname) || isPage(url, "details.php") && hasIdQuery(url);
       }
       async parse() {
-        var _a, _b;
+        var _a2, _b;
         this.log("Parsing TTG page...");
         const rawTitle = $$1("h1#top, h1").first().text().trim() || document.title || "";
         const pick = (re) => {
-          var _a2, _b2;
-          return ((_b2 = (_a2 = rawTitle.match(re)) == null ? void 0 : _a2[1]) == null ? void 0 : _b2.trim()) || "";
+          var _a3, _b2;
+          return ((_b2 = (_a3 = rawTitle.match(re)) == null ? void 0 : _a3[1]) == null ? void 0 : _b2.trim()) || "";
         };
         const bracketSubtitle = pick(/\[([^\]]+)\]/) || pick(/【([^】]+)】/) || pick(/「([^」]+)」/) || "";
         const meta = await super.parse();
@@ -24587,7 +25568,7 @@ ${imgsStr}`;
         const imdbFromMeta = meta.imdbId || extractImdbId(meta.imdbUrl || "") || "";
         if (!imdbFromMeta) {
           const kt = document.getElementById("kt_d");
-          const html = (kt == null ? void 0 : kt.innerHTML) || ((_a = document.body) == null ? void 0 : _a.innerHTML) || "";
+          const html = (kt == null ? void 0 : kt.innerHTML) || ((_a2 = document.body) == null ? void 0 : _a2.innerHTML) || "";
           const text = (kt == null ? void 0 : kt.textContent) || ((_b = document.body) == null ? void 0 : _b.textContent) || "";
           const imdbUrl = matchLink("imdb", html) || matchLink("imdb", text) || "";
           const imdbId = extractImdbId(imdbUrl) || extractImdbId(html) || extractImdbId(text);
@@ -24797,7 +25778,7 @@ ${imgsStr}`;
         super(config, url);
       }
       async parse() {
-        var _a, _b, _c, _d, _e, _f;
+        var _a2, _b, _c, _d, _e, _f;
         this.log("Parsing GPW page...");
         const abs = (href) => {
           try {
@@ -24806,7 +25787,7 @@ ${imgsStr}`;
             return href;
           }
         };
-        const torrentId = ((_a = this.currentUrl.match(/torrentid=(\d+)/)) == null ? void 0 : _a[1]) || "";
+        const torrentId = ((_a2 = this.currentUrl.match(/torrentid=(\d+)/)) == null ? void 0 : _a2[1]) || "";
         const imdbUrl = matchLink("imdb", ((_b = document.querySelector("div.LayoutBody")) == null ? void 0 : _b.innerHTML) || "") || matchLink("imdb", document.body.innerHTML) || $$1('a[href*="imdb.com/title/tt"]').first().attr("href") || "";
         let title = ((_d = (_c = document.querySelector("#content .header h2, #content h2, h2")) == null ? void 0 : _c.textContent) == null ? void 0 : _d.trim()) || "";
         title = title.replace(/\(\d{4}\)/, "").replace(/\[.*?\]/g, "").trim();
@@ -24920,7 +25901,7 @@ ${header}
         };
       }
       async fill(meta) {
-        var _a, _b, _c;
+        var _a2, _b, _c;
         this.log("Filling GPW form...");
         await super.fill(meta);
         const isGPWUpload = /greatposterwall\.com\/upload\.php/i.test(this.currentUrl) || !!document.querySelector('input[name="identifier"], #release_desc');
@@ -24929,7 +25910,7 @@ ${header}
         try {
           if (meta.torrentBase64 || meta.torrentUrl) {
             const { TorrentService: TorrentService2 } = await __vitePreload(() => Promise.resolve().then(() => TorrentService$1), false ? "__VITE_PRELOAD__" : void 0);
-            const announce = ((_a = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a.value) || null;
+            const announce = ((_a2 = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a2.value) || null;
             const result = await TorrentService2.buildForwardTorrentFile(meta, "GPW", announce);
             if (result)
               TorrentService2.injectTorrentForSite("GPW", result.file, result.filename);
@@ -25041,18 +26022,18 @@ ${meta.editionInfo || ""}`;
             return "Encode";
           if ((meta.mediumSel || "").toLowerCase() === "remux")
             return "Remux";
-          if (/DIY|@/i.test(titleBlob))
+          if (getMetaLabels(meta).diy || /DIY/i.test(titleBlob))
             return "DIY";
           return "Untouched";
         })();
         const processingOther = (() => {
-          var _a2;
+          var _a3;
           const text = `${meta.editionInfo || ""} ${meta.description || ""}`;
-          const m2 = (_a2 = text.match(/(DVD9|DVD5|BD25|BD50|BD66|BD100)/i)) == null ? void 0 : _a2[1];
+          const m2 = (_a3 = text.match(/(DVD9|DVD5|BD25|BD50|BD66|BD100)/i)) == null ? void 0 : _a3[1];
           return m2 || "";
         })();
         const setValue2 = (sel, value, opts) => {
-          var _a2;
+          var _a3;
           if (!value)
             return;
           const el = document.querySelector(sel);
@@ -25064,7 +26045,7 @@ ${meta.editionInfo || ""}`;
             return;
           if ((opts == null ? void 0 : opts.native) && el instanceof HTMLInputElement) {
             try {
-              const setter = (_a2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")) == null ? void 0 : _a2.set;
+              const setter = (_a3 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")) == null ? void 0 : _a3.set;
               if (setter)
                 setter.call(el, value);
               else
@@ -25187,9 +26168,9 @@ ${meta.editionInfo || ""}`;
       return cleaned || "rip";
     }
     function ensureLogFilename(name2, fallbackBase, index, total) {
-      var _a;
+      var _a2;
       const raw = String(name2 || "").trim();
-      let base = (_a = raw.split(/[\\/]/).pop()) == null ? void 0 : _a.replace(/\.(?:txt|log)$/i, "").trim();
+      let base = (_a2 = raw.split(/[\\/]/).pop()) == null ? void 0 : _a2.replace(/\.(?:txt|log)$/i, "").trim();
       if (!base) {
         const safe = sanitizeLogBaseName(fallbackBase);
         base = total > 1 ? `${safe} - CD${index + 1}` : safe;
@@ -25267,8 +26248,8 @@ ${meta.editionInfo || ""}`;
         collectText(Array.from(doc.querySelectorAll(".log_section blockquote, blockquote")));
       }
       rawUrls.forEach((entry, idx) => {
-        var _a;
-        entry.filename = ensureLogFilename(((_a = entry.url.split("/").pop()) == null ? void 0 : _a.split("?")[0]) || "", baseName, idx, rawUrls.length);
+        var _a2;
+        entry.filename = ensureLogFilename(((_a2 = entry.url.split("/").pop()) == null ? void 0 : _a2.split("?")[0]) || "", baseName, idx, rawUrls.length);
       });
       inlineLogs.forEach((entry, idx) => {
         entry.filename = ensureLogFilename("", baseName, idx, inlineLogs.length);
@@ -25308,7 +26289,7 @@ ${meta.editionInfo || ""}`;
       }
     }
     async function fetchGazelleRipLogs(siteName, currentUrl, torrentId, baseName) {
-      var _a;
+      var _a2;
       if (!torrentId || typeof fetch !== "function")
         return [];
       let groupId = "";
@@ -25343,7 +26324,7 @@ ${meta.editionInfo || ""}`;
             if (!buf.byteLength)
               continue;
             const cd = rawRes.headers.get("content-disposition") || "";
-            const cdName = ((_a = cd.match(/filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i)) == null ? void 0 : _a[1]) || "";
+            const cdName = ((_a2 = cd.match(/filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i)) == null ? void 0 : _a2[1]) || "";
             const filename = ensureLogFilename(cdName || item.filename, baseName, i2, rawUrls.length);
             downloaded.push({
               filename,
@@ -25596,7 +26577,7 @@ ${meta.editionInfo || ""}`;
       return { format, bitrate, media, sampleRate };
     }
     async function parseMusicGazelle(config, currentUrl) {
-      var _a, _b, _c, _d, _e, _f, _g, _h;
+      var _a2, _b, _c, _d, _e, _f, _g, _h;
       const abs = (href) => {
         try {
           return new URL(href, currentUrl).href;
@@ -25604,7 +26585,7 @@ ${meta.editionInfo || ""}`;
           return href;
         }
       };
-      const torrentId = ((_a = currentUrl.match(/torrentid=(\d+)/)) == null ? void 0 : _a[1]) || "";
+      const torrentId = ((_a2 = currentUrl.match(/torrentid=(\d+)/)) == null ? void 0 : _a2[1]) || "";
       const h2 = document.querySelector(".header h2") || document.querySelector("h2");
       const titleEn = (((_b = document.querySelector("#title_en")) == null ? void 0 : _b.textContent) || "").replace(/\s+/g, " ").trim();
       const rawH2 = (titleEn || (h2 == null ? void 0 : h2.textContent) || "").replace(/\s+/g, " ").trim();
@@ -25681,9 +26662,9 @@ ${meta.editionInfo || ""}`;
         );
         if (formatLink) {
           const imgTokens = Array.from(formatLink.querySelectorAll("img")).map((im) => {
-            var _a2;
+            var _a3;
             const src = im.getAttribute("src") || "";
-            const file = ((_a2 = src.split("/").pop()) == null ? void 0 : _a2.replace(/\.[a-z0-9]+$/i, "")) || "";
+            const file = ((_a3 = src.split("/").pop()) == null ? void 0 : _a3.replace(/\.[a-z0-9]+$/i, "")) || "";
             return decodeURIComponent(file).replace(/[_-]+/g, " ").trim();
           }).filter(Boolean);
           const rawLinkText = (formatLink.textContent || "").replace(/^[▶»→]\s*/, "").replace(/\s+/g, " ").trim();
@@ -25764,8 +26745,8 @@ ${meta.editionInfo || ""}`;
       let tags = Array.from(document.querySelectorAll('.box_tags a[href*="taglist"], .tags a')).map((a2) => (a2.textContent || "").trim()).filter(Boolean);
       if (!tags.length) {
         const tagBox = Array.from(document.querySelectorAll("div.box")).find((b) => {
-          var _a2;
-          return /\bTags\b/i.test(((_a2 = b.querySelector(".head")) == null ? void 0 : _a2.textContent) || b.textContent || "");
+          var _a3;
+          return /\bTags\b/i.test(((_a3 = b.querySelector(".head")) == null ? void 0 : _a3.textContent) || b.textContent || "");
         });
         if (tagBox) {
           tags = Array.from(tagBox.querySelectorAll("li a:first-child")).map((a2) => (a2.textContent || "").trim()).filter(Boolean);
@@ -25935,14 +26916,14 @@ ${finalAlbumDesc}
        * @param file The File object to inject.
        */
       static injectFileIntoInput(fileInput, file) {
-        var _a;
+        var _a2;
         const dataTransfer = this.getPageDataTransfer();
         if (!dataTransfer)
           return;
         dataTransfer.items.add(file);
         let assigned = false;
         try {
-          const setter = (_a = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files")) == null ? void 0 : _a.set;
+          const setter = (_a2 = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files")) == null ? void 0 : _a2.set;
           if (setter) {
             setter.call(fileInput, dataTransfer.files);
             assigned = true;
@@ -26019,7 +27000,7 @@ ${finalAlbumDesc}
         return binary.substr(start, length) || null;
       }
       static rebuildTorrentBinary(binary, forwardSite, forwardAnnounce) {
-        var _a;
+        var _a2;
         if (!forwardSite || forwardSite === "hdb-task")
           return { binary };
         const head = (binary || "").slice(0, 2048).toLowerCase();
@@ -26052,7 +27033,7 @@ ${finalAlbumDesc}
         newTorrent += `8:announce${announce.length}:${announce}`;
         if (binary.match(/13:creation date/)) {
           try {
-            const date = (_a = binary.match(/13:creation datei(\d+)e/)) == null ? void 0 : _a[1];
+            const date = (_a2 = binary.match(/13:creation datei(\d+)e/)) == null ? void 0 : _a2[1];
             if (date) {
               const newDate = parseInt(date, 10) + 600 + Math.floor(Math.random() * 600);
               newTorrent += `13:creation datei${newDate.toString()}e`;
@@ -26326,7 +27307,7 @@ ${finalAlbumDesc}
       }
     }
     function setInput(selector, value, opts) {
-      var _a;
+      var _a2;
       if (!value)
         return;
       const el = document.querySelector(selector);
@@ -26337,7 +27318,7 @@ ${finalAlbumDesc}
         return;
       if ((opts == null ? void 0 : opts.native) && el instanceof HTMLInputElement) {
         try {
-          const setter = (_a = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")) == null ? void 0 : _a.set;
+          const setter = (_a2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")) == null ? void 0 : _a2.set;
           if (setter)
             setter.call(el, value);
           else
@@ -26385,11 +27366,11 @@ ${finalAlbumDesc}
       }
     }
     async function fillTorrentFile(meta, forwardSite) {
-      var _a;
+      var _a2;
       if (!meta.torrentBase64 && !meta.torrentUrl)
         return;
       try {
-        const announce = ((_a = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a.value) || null;
+        const announce = ((_a2 = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a2.value) || null;
         const result = await TorrentService.buildForwardTorrentFile(meta, forwardSite, announce);
         if (!result)
           return;
@@ -26404,7 +27385,7 @@ ${finalAlbumDesc}
       }
     }
     async function fillMusicGazelleUpload(meta, forwardSite) {
-      var _a, _b, _c;
+      var _a2, _b, _c;
       const domInfo = parseOriginalDom(meta);
       const title = norm(meta.title || "");
       const artists = Array.isArray(domInfo.artists) && domInfo.artists.length ? domInfo.artists : (() => {
@@ -26424,7 +27405,7 @@ ${finalAlbumDesc}
       })();
       const parsedEd = parseEditionLine(meta.editionInfo || "");
       const parsedFmt = parseFormatLine(`${meta.smallDescr || ""} ${meta.subtitle || ""} ${meta.musicMedia || ""}`);
-      const year = String(domInfo.year || "") || ((_a = title.match(/\[((?:19|20)\d{2})/)) == null ? void 0 : _a[1]) || parsedEd.editionYear || ((_b = (meta.smallDescr || meta.subtitle || "").match(/(?:19|20)\d{2}/)) == null ? void 0 : _b[0]) || "";
+      const year = String(domInfo.year || "") || ((_a2 = title.match(/\[((?:19|20)\d{2})/)) == null ? void 0 : _a2[1]) || parsedEd.editionYear || ((_b = (meta.smallDescr || meta.subtitle || "").match(/(?:19|20)\d{2}/)) == null ? void 0 : _b[0]) || "";
       const editionYear = String(domInfo.editionYear || parsedEd.editionYear || "");
       const recordLabel = norm(String(domInfo.recordLabel || parsedEd.recordLabel || ""));
       const catalogueNumber = norm(String(domInfo.catalogueNumber || parsedEd.catalogueNumber || ""));
@@ -26446,7 +27427,7 @@ ${finalAlbumDesc}
       const releaseDesc = String(domInfo.releaseDesc || "").trim();
       const retry2 = (fn, times = 12, delayMs = 260) => repeat(fn, times, delayMs);
       retry2(() => {
-        var _a2;
+        var _a3;
         fillArtists(artists);
         setInput('#title, input[name="title"]', albumTitle, { native: true, force: true });
         setInput('#year, input[name="year"]', year, { native: true });
@@ -26479,7 +27460,7 @@ ${finalAlbumDesc}
         if (releaseDesc) {
           setInput('#release_desc, textarea[name="release_desc"]', releaseDesc);
         }
-        if ((_a2 = meta.ripLogs) == null ? void 0 : _a2.length) {
+        if ((_a3 = meta.ripLogs) == null ? void 0 : _a3.length) {
           injectGazelleRipLogs(meta.ripLogs);
         }
       });
@@ -26645,10 +27626,10 @@ ${finalAlbumDesc}
         return isPage(url, "plugin_details.php", "details.php") && hasIdQuery(url);
       }
       async parse() {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+        var _a2, _b, _c, _d, _e, _f, _g, _h, _i;
         this.log("Parsing OpenCD page...");
         if (this.currentUrl.includes("open.cd") && document.getElementsByClassName("title").length && document.getElementById("divdescr")) {
-          const title = ((_a = document.getElementsByClassName("title")[0].textContent) == null ? void 0 : _a.trim()) || "";
+          const title = ((_a2 = document.getElementsByClassName("title")[0].textContent) == null ? void 0 : _a2.trim()) || "";
           const small = ((_c = (_b = document.getElementsByClassName("smalltitle")[0]) == null ? void 0 : _b.textContent) == null ? void 0 : _c.trim()) || "";
           let cover = "";
           try {
@@ -26726,7 +27707,7 @@ ${tracklist}
         return super.parse();
       }
       async fill(meta) {
-        var _a, _b, _c, _d, _e;
+        var _a2, _b, _c, _d, _e;
         this.log("Filling OpenCD form...");
         const isPluginUpload = !!document.querySelector("#resource_name") || !!document.querySelector("#audio_mode") || /open\.cd\/plugin_upload\.php/i.test(this.currentUrl);
         if (!isPluginUpload) {
@@ -26745,7 +27726,7 @@ ${tracklist}
         const musicAuthor = norm1(String(dom.musicAuthor || (Array.isArray(dom.artists) ? dom.artists.join(" & ") : "")));
         const rawTitle = norm1(meta.title || "");
         const subtitle = norm1(meta.subtitle || meta.smallDescr || "");
-        const year = String(dom.year || "") || ((_a = rawTitle.match(/\[((?:19|20)\d{2})/)) == null ? void 0 : _a[1]) || ((_b = subtitle.match(/(?:19|20)\d{2}/)) == null ? void 0 : _b[0]) || ((_c = rawTitle.match(/(?:19|20)\d{2}/)) == null ? void 0 : _c[0]) || "";
+        const year = String(dom.year || "") || ((_a2 = rawTitle.match(/\[((?:19|20)\d{2})/)) == null ? void 0 : _a2[1]) || ((_b = subtitle.match(/(?:19|20)\d{2}/)) == null ? void 0 : _b[0]) || ((_c = rawTitle.match(/(?:19|20)\d{2}/)) == null ? void 0 : _c[0]) || "";
         const strippedTitle = rawTitle.replace(/\s*\[[^\]]+\]\s*/g, " ").replace(/\s+/g, " ").trim();
         let artist = musicAuthor;
         let album = musicName;
@@ -26910,9 +27891,9 @@ ${tracklist}
         return decimal > 0 && decimal < 10 ? Number(decimal.toFixed(3)) + ":1" : "";
       }
       static extractFromText(text) {
-        var _a, _b;
+        var _a2, _b;
         const source = String(text || "");
-        const ratio = ((_a = source.match(/Aspect\s*ratio[\s\S]{0,120}?([0-9.]+\s*:\s*[0-9.]+)/i)) == null ? void 0 : _a[1]) || ((_b = source.match(/"aspectRatio"\s*:\s*"([^"\n]+)"/i)) == null ? void 0 : _b[1]) || "";
+        const ratio = ((_a2 = source.match(/Aspect\s*ratio[\s\S]{0,120}?([0-9.]+\s*:\s*[0-9.]+)/i)) == null ? void 0 : _a2[1]) || ((_b = source.match(/"aspectRatio"\s*:\s*"([^"\n]+)"/i)) == null ? void 0 : _b[1]) || "";
         return this.normalizeAspectRatio(ratio);
       }
       static pickAspectRatioFromJson(obj) {
@@ -26938,8 +27919,8 @@ ${tracklist}
         return "";
       }
       static extractFromPageData(page) {
-        var _a, _b, _c, _d, _e, _f, _g;
-        const title = (_b = (_a = page == null ? void 0 : page.contentData) == null ? void 0 : _a.data) == null ? void 0 : _b.title;
+        var _a2, _b, _c, _d, _e, _f, _g;
+        const title = (_b = (_a2 = page == null ? void 0 : page.contentData) == null ? void 0 : _a2.data) == null ? void 0 : _b.title;
         const candidates = [
           (_c = title == null ? void 0 : title.technicalSpecifications) == null ? void 0 : _c.aspectRatios,
           title == null ? void 0 : title.aspectRatios,
@@ -26955,7 +27936,7 @@ ${tracklist}
         return "";
       }
       static extractFromDocument(doc = document) {
-        var _a, _b, _c;
+        var _a2, _b, _c;
         for (const node of Array.from(doc.querySelectorAll(
           '[data-testid="title-techspec_aspectratio"], [data-testid="title-techspecs_aspectratio"], #aspectratio'
         ))) {
@@ -26966,7 +27947,7 @@ ${tracklist}
         }
         for (const script of Array.from(doc.querySelectorAll("script#__NEXT_DATA__"))) {
           try {
-            const page = (_b = (_a = JSON.parse(script.textContent || "{}")) == null ? void 0 : _a.props) == null ? void 0 : _b.pageProps;
+            const page = (_b = (_a2 = JSON.parse(script.textContent || "{}")) == null ? void 0 : _a2.props) == null ? void 0 : _b.pageProps;
             const hit = this.extractFromPageData(page);
             if (hit)
               return hit;
@@ -26998,7 +27979,7 @@ ${tracklist}
         return "";
       }
       static async fetchAspectRatioFromWikidata(imdbIdOrUrl) {
-        var _a;
+        var _a2;
         const id = extractImdbId(imdbIdOrUrl);
         if (!id)
           return "";
@@ -27016,10 +27997,10 @@ ${tracklist}
           if ((resp == null ? void 0 : resp.status) !== 200 || !resp.responseText)
             return "";
           const json = JSON.parse(resp.responseText);
-          const bindings = Array.isArray((_a = json == null ? void 0 : json.results) == null ? void 0 : _a.bindings) ? json.results.bindings : [];
+          const bindings = Array.isArray((_a2 = json == null ? void 0 : json.results) == null ? void 0 : _a2.bindings) ? json.results.bindings : [];
           const labels = bindings.map((b) => {
-            var _a2;
-            return String(((_a2 = b == null ? void 0 : b.arLabel) == null ? void 0 : _a2.value) || "").trim();
+            var _a3;
+            return String(((_a3 = b == null ? void 0 : b.arLabel) == null ? void 0 : _a3.value) || "").trim();
           }).filter(Boolean);
           const explicit = labels.find((l2) => /\d+(?:\.\d+)?\s*:\s*\d+(?:\.\d+)?/.test(l2));
           const picked = explicit || labels[0] || "";
@@ -27327,12 +28308,12 @@ Audio......: [x] Untouched
       return description.replace(/^Film Aspect Ratio\.*\s*:[^\r\n]*/m, "Film Aspect Ratio..: " + normalized);
     }
     function parseLangListFromMedia(text, kind) {
-      var _a;
+      var _a2;
       const t2 = text || "";
       if (/DISC INFO:/i.test(t2)) {
         try {
           const blockRe = kind === "sub" ? /SUBTITLES:[\s\S]{0,300}?-----------([\s\S]*?)(?:FILES:|CHAPTERS:|\[\/quote\]|$)/i : /Audio:[\s\S]{0,300}?-----------([\s\S]*?)(?:SUBTITLES:|FILES:|CHAPTERS:|\[\/quote\]|$)/i;
-          const block = ((_a = t2.match(blockRe)) == null ? void 0 : _a[1]) || "";
+          const block = ((_a2 = t2.match(blockRe)) == null ? void 0 : _a2[1]) || "";
           const lines = block.split(/\r?\n/).map((x2) => x2.trim()).filter(Boolean);
           const langs = lines.map((line) => {
             const parts = line.split(/\s{2,}/).filter(Boolean);
@@ -27358,7 +28339,7 @@ Audio......: [x] Untouched
       return uniqKeepOrder(found);
     }
     async function fetchImdbBasics(imdbUrl) {
-      var _a, _b;
+      var _a2, _b;
       const url = (imdbUrl || "").trim();
       if (!url)
         return {};
@@ -27480,7 +28461,7 @@ Audio......: [x] Untouched
         if (!country) {
           try {
             const names = [];
-            const cooBlock = ((_a = html.match(/"countryOfOrigin"\s*:\s*(\[[\s\S]{0,600}?\]|\{[\s\S]{0,220}?\})/i)) == null ? void 0 : _a[1]) || "";
+            const cooBlock = ((_a2 = html.match(/"countryOfOrigin"\s*:\s*(\[[\s\S]{0,600}?\]|\{[\s\S]{0,220}?\})/i)) == null ? void 0 : _a2[1]) || "";
             if (cooBlock) {
               const re = /"name"\s*:\s*"([^"]+)"/g;
               let m2;
@@ -27581,10 +28562,10 @@ Audio......: [x] Untouched
         return true;
       }
       async parse() {
-        var _a, _b, _c, _d;
+        var _a2, _b, _c, _d;
         const meta = await super.parse();
         try {
-          const mediainfo = ((_b = (_a = document.querySelector('code[x-ref="mediainfo"]')) == null ? void 0 : _a.textContent) == null ? void 0 : _b.trim()) || ((_d = (_c = document.querySelector('code[x-ref="bdinfo"]')) == null ? void 0 : _c.textContent) == null ? void 0 : _d.trim()) || "";
+          const mediainfo = ((_b = (_a2 = document.querySelector('code[x-ref="mediainfo"]')) == null ? void 0 : _a2.textContent) == null ? void 0 : _b.trim()) || ((_d = (_c = document.querySelector('code[x-ref="bdinfo"]')) == null ? void 0 : _c.textContent) == null ? void 0 : _d.trim()) || "";
           if (mediainfo) {
             meta.fullMediaInfo = mediainfo;
             if (!meta.description) {
@@ -27604,7 +28585,7 @@ ${mediainfo}
         return meta;
       }
       async fill(meta) {
-        var _a;
+        var _a2;
         const rawDescrForTitle = `${meta.fullMediaInfo || ""}
 ${meta.description || ""}`.trim();
         const expectedTikTitle = this.buildTikTargetTitle(meta, rawDescrForTitle);
@@ -27672,7 +28653,7 @@ ${descr}`))) {
           const bbcode = document.querySelector(selector);
           const initialDescription = (bbcode == null ? void 0 : bbcode.value) || "";
           const rawDescr = rawDescrForTitle;
-          const year = ((_a = (meta.title || "").match(/(19|20)\d{2}/g)) == null ? void 0 : _a.pop()) || "";
+          const year = ((_a2 = (meta.title || "").match(/(19|20)\d{2}/g)) == null ? void 0 : _a2.pop()) || "";
           const imdbId = extractImdbId(meta.imdbId || "") || extractImdbId(meta.imdbUrl || "") || "";
           const imdbUrl = meta.imdbUrl || (imdbId ? `https://www.imdb.com/title/${imdbId}/` : "");
           const [imdbBasics, tmdbBasics, cachedImdbAspect, fetchedAspect] = await Promise.all([
@@ -27785,8 +28766,8 @@ DVD Format.........: Anamorphic / Non-Anamorphic`;
         }
       }
       async renderUploadHelp(textarea, meta, ratio, imdbId = "", imdbUrl = "") {
-        var _a;
-        (_a = document.getElementById("autofeed-tik-upload-help")) == null ? void 0 : _a.remove();
+        var _a2;
+        (_a2 = document.getElementById("autofeed-tik-upload-help")) == null ? void 0 : _a2.remove();
         const help = document.createElement("div");
         help.id = "autofeed-tik-upload-help";
         help.style.cssText = "margin:10px 0;padding:12px;border:1px solid #9aa4b2;border-radius:6px;font-size:13px;line-height:1.6;";
@@ -27855,8 +28836,8 @@ DVD Format.........: Anamorphic / Non-Anamorphic`;
         (textarea.closest("label") || textarea).insertAdjacentElement("beforebegin", help);
       }
       buildTikTargetTitle(meta, rawDescr) {
-        var _a;
-        const year = ((_a = (meta.title || "").match(/(19|20)\d{2}/g)) == null ? void 0 : _a.pop()) || "";
+        var _a2;
+        const year = ((_a2 = (meta.title || "").match(/(19|20)\d{2}/g)) == null ? void 0 : _a2.pop()) || "";
         const medium = meta.mediumSel || "";
         const standard = meta.standardSel === "4K" || /\b2160p\b/i.test(`${meta.title || ""}
 ${rawDescr}`) ? "4K" : meta.standardSel || "";
@@ -28048,7 +29029,7 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         return info;
       }
       static async getByImdb(imdbId, options) {
-        var _a;
+        var _a2;
         const rawImdb = String(imdbId || "").trim();
         const cached = this.getCachedByImdb(rawImdb);
         if (cached)
@@ -28067,7 +29048,7 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
           try {
             const suggestUrl = `https://movie.douban.com/j/subject_suggest?q=${query}`;
             const text = await HtmlFetchService.getText(suggestUrl, this.buildFetchOptions(options));
-            id = extractDoubanId(text) || ((_a = text.match(/(?:subject\/|"id"\s*:\s*")([0-9]{5,})/i)) == null ? void 0 : _a[1]) || "";
+            id = extractDoubanId(text) || ((_a2 = text.match(/(?:subject\/|"id"\s*:\s*")([0-9]{5,})/i)) == null ? void 0 : _a2[1]) || "";
           } catch {
           }
         }
@@ -28088,14 +29069,14 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         return this.cacheInfo(this.parseDoubanDoc(doc, cleanId));
       }
       static findDoubanId(doc) {
-        var _a, _b;
+        var _a2, _b;
         const links = Array.from(doc.querySelectorAll("a[href]"));
         for (const link of links) {
           const id = extractDoubanId(link.getAttribute("href") || "");
           if (id)
             return id;
         }
-        const html = ((_a = doc.documentElement) == null ? void 0 : _a.outerHTML) || "";
+        const html = ((_a2 = doc.documentElement) == null ? void 0 : _a2.outerHTML) || "";
         return ((_b = html.match(/(?:douban\.com\/subject\/|subject\/)(\d{5,})/i)) == null ? void 0 : _b[1]) || "";
       }
       static async resolvePosterDisplayUrl(url, mode = "raw") {
@@ -28115,8 +29096,8 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         return await this.posterDataUrlCache.get(normalized);
       }
       static parseDoubanDoc(doc, id) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
-        const title = (((_a = doc.querySelector("title")) == null ? void 0 : _a.textContent) || "").replace("(豆瓣)", "").trim();
+        var _a2, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+        const title = (((_a2 = doc.querySelector("title")) == null ? void 0 : _a2.textContent) || "").replace("(豆瓣)", "").trim();
         const itemReviewed = (((_b = doc.querySelector('#content h1 > span[property="v:itemreviewed"]')) == null ? void 0 : _b.textContent) || "").trim();
         const originalTitle = itemReviewed && itemReviewed !== title ? itemReviewed.replace(title, "").trim() || itemReviewed : title;
         let image = "";
@@ -28135,12 +29116,12 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         const average = ((_e = (_d = doc.querySelector('#interest_sectl [property="v:average"]')) == null ? void 0 : _d.textContent) == null ? void 0 : _e.trim()) || "";
         const votes = ((_g = (_f = doc.querySelector('#interest_sectl [property="v:votes"]')) == null ? void 0 : _f.textContent) == null ? void 0 : _g.trim()) || "";
         const genre = Array.from(doc.querySelectorAll('#info span[property="v:genre"]')).map((e2) => {
-          var _a2;
-          return (_a2 = e2.textContent) == null ? void 0 : _a2.trim();
+          var _a3;
+          return (_a3 = e2.textContent) == null ? void 0 : _a3.trim();
         }).filter(Boolean).join(" / ");
         const releaseDate = Array.from(doc.querySelectorAll('#info span[property="v:initialReleaseDate"]')).map((e2) => {
-          var _a2;
-          return (_a2 = e2.textContent) == null ? void 0 : _a2.trim();
+          var _a3;
+          return (_a3 = e2.textContent) == null ? void 0 : _a3.trim();
         }).filter(Boolean).sort((a2, b) => new Date(a2 || "").getTime() - new Date(b || "").getTime()).join(" / ");
         const runtime = ((_i = (_h = doc.querySelector('#info span[property="v:runtime"]')) == null ? void 0 : _h.textContent) == null ? void 0 : _i.trim()) || this.getInfoByLabel(doc, "单集片长") || this.getInfoByLabel(doc, "片长");
         const aka = this.getInfoByLabel(doc, "又名");
@@ -28181,14 +29162,14 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         };
       }
       static getSummary(summaryEl) {
-        var _a;
+        var _a2;
         if (!summaryEl)
           return "";
         const directText = Array.from(summaryEl.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => {
-          var _a2;
-          return ((_a2 = node.textContent) == null ? void 0 : _a2.trim()) || "";
+          var _a3;
+          return ((_a3 = node.textContent) == null ? void 0 : _a3.trim()) || "";
         }).filter(Boolean).join("\n").trim();
-        return directText || ((_a = summaryEl.textContent) == null ? void 0 : _a.trim()) || "";
+        return directText || ((_a2 = summaryEl.textContent) == null ? void 0 : _a2.trim()) || "";
       }
       static getInfoByLabel(doc, label) {
         const spans = Array.from(doc.querySelectorAll("#info span.pl"));
@@ -28227,7 +29208,7 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         return { headers: Object.keys(headers).length ? headers : void 0, withCredentials: (options == null ? void 0 : options.withCredentials) ?? true };
       }
       static async fetchPosterDataUrl(url) {
-        var _a, _b;
+        var _a2, _b;
         const response = await GMAdapter.xmlHttpRequest({
           method: "GET",
           url,
@@ -28243,7 +29224,7 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         if (!(body instanceof ArrayBuffer) || !body.byteLength) {
           throw new Error("Empty Douban poster response");
         }
-        const mime = ((_b = (_a = String((response == null ? void 0 : response.responseHeaders) || "").match(/content-type:\s*([^\s;]+)/i)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim()) || "image/jpeg";
+        const mime = ((_b = (_a2 = String((response == null ? void 0 : response.responseHeaders) || "").match(/content-type:\s*([^\s;]+)/i)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim()) || "image/jpeg";
         return `data:${mime};base64,${this.arrayBufferToBase64(body)}`;
       }
       static arrayBufferToBase64(buffer) {
@@ -28257,7 +29238,7 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
         return btoa(binary);
       }
       static async getLetterboxdRatingByImdb(imdbId) {
-        var _a, _b, _c, _d, _e;
+        var _a2, _b, _c, _d, _e;
         const imdbKey = imdbId.replace(/^tt/, "");
         const imdbUrl = `https://letterboxd.com/imdb/tt${imdbKey}/`;
         const headers = {
@@ -28299,7 +29280,7 @@ ${rawDescr}`) ? "4K" : meta.standardSel || "";
           return null;
         };
         const doc = await HtmlFetchService.getDocument(imdbUrl, { headers });
-        const html = ((_a = doc.documentElement) == null ? void 0 : _a.outerHTML) || "";
+        const html = ((_a2 = doc.documentElement) == null ? void 0 : _a2.outerHTML) || "";
         let baseUrl = ((_b = doc.querySelector('meta[property="og:url"]')) == null ? void 0 : _b.getAttribute("content")) || "";
         if (!baseUrl) {
           const relCanonical = ((_c = doc.querySelector('link[rel="canonical"]')) == null ? void 0 : _c.getAttribute("href")) || "";
@@ -28429,8 +29410,8 @@ ${ratingInfo}`) || pickFromText(html);
       return hasPtgenBlock(combined) && combined !== raw ? stripLeadingPtgenBlock(combined) : combined;
     };
     const extractPosterFromPtgen = (format) => {
-      var _a, _b;
-      return ((_b = (_a = String(format || "").match(/\[img\](https?:\/\/[^\s\]]+)\[\/img\]/i)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim()) || "";
+      var _a2, _b;
+      return ((_b = (_a2 = String(format || "").match(/\[img\](https?:\/\/[^\s\]]+)\[\/img\]/i)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim()) || "";
     };
     class PtgenService {
       static extractSubtitle(format, title = "") {
@@ -28462,7 +29443,7 @@ ${ratingInfo}`) || pickFromText(html);
         return "";
       }
       static async resolveDoubanId(meta, method, doubanCookie) {
-        var _a, _b;
+        var _a2, _b;
         if (meta.doubanId)
           return meta.doubanId;
         const doubanIdFromUrl = extractDoubanId(meta.doubanUrl || "");
@@ -28483,7 +29464,7 @@ ${ratingInfo}`) || pickFromText(html);
             });
             const json = JSON.parse(text);
             if (Array.isArray(json) && json.length) {
-              const id = (_b = (_a = json[0]) == null ? void 0 : _a.id) == null ? void 0 : _b.toString();
+              const id = (_b = (_a2 = json[0]) == null ? void 0 : _a2.id) == null ? void 0 : _b.toString();
               if (id && id !== "35580200")
                 return id;
             }
@@ -28499,7 +29480,7 @@ ${ratingInfo}`) || pickFromText(html);
         }
       }
       static async fetchPtgenOnce(meta, options) {
-        var _a;
+        var _a2;
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || "") || "";
         const doubanId = await this.resolveDoubanId(meta, options.imdbToDoubanMethod, options.doubanCookie);
         if (options.ptgenApi === 3) {
@@ -28539,7 +29520,7 @@ ${ratingInfo}`) || pickFromText(html);
           let format = "";
           try {
             const json = JSON.parse(text);
-            format = ((_a = json == null ? void 0 : json.data) == null ? void 0 : _a.format) || (json == null ? void 0 : json.format) || (json == null ? void 0 : json.data) || "";
+            format = ((_a2 = json == null ? void 0 : json.data) == null ? void 0 : _a2.format) || (json == null ? void 0 : json.format) || (json == null ? void 0 : json.data) || "";
           } catch {
             format = text || "";
           }
@@ -28678,7 +29659,7 @@ ${rest}`.trim();
       return extra;
     };
     const setCmctDescrValue = (value) => {
-      var _a, _b, _c, _d, _e, _f, _g;
+      var _a2, _b, _c, _d, _e, _f, _g;
       const descrBox = document.querySelector('#descr, textarea[name="descr"]');
       if (!descrBox)
         return;
@@ -28687,7 +29668,7 @@ ${rest}`.trim();
       descrBox.dispatchEvent(new Event("change", { bubbles: true }));
       try {
         const pageWin = typeof globalThis.unsafeWindow !== "undefined" ? globalThis.unsafeWindow : window;
-        const inst = ((_b = (_a = pageWin == null ? void 0 : pageWin.sceditor) == null ? void 0 : _a.instance) == null ? void 0 : _b.call(_a, descrBox)) || (pageWin == null ? void 0 : pageWin.jQuery) && ((_d = (_c = pageWin.jQuery(descrBox)) == null ? void 0 : _c.sceditor) == null ? void 0 : _d.call(_c, "instance")) || ((_f = (_e = window.sceditor) == null ? void 0 : _e.instance) == null ? void 0 : _f.call(_e, descrBox));
+        const inst = ((_b = (_a2 = pageWin == null ? void 0 : pageWin.sceditor) == null ? void 0 : _a2.instance) == null ? void 0 : _b.call(_a2, descrBox)) || (pageWin == null ? void 0 : pageWin.jQuery) && ((_d = (_c = pageWin.jQuery(descrBox)) == null ? void 0 : _c.sceditor) == null ? void 0 : _d.call(_c, "instance")) || ((_f = (_e = window.sceditor) == null ? void 0 : _e.instance) == null ? void 0 : _f.call(_e, descrBox));
         if (inst && typeof inst.val === "function") {
           inst.val(value);
           if (typeof inst.updateOriginal === "function")
@@ -28827,7 +29808,7 @@ ${extraText}
         return meta;
       }
       async afterFill(meta) {
-        var _a;
+        var _a2;
         let preferredLink = "";
         try {
           preferredLink = (meta.doubanUrl || "").trim() || (meta.doubanId ? `https://movie.douban.com/subject/${meta.doubanId}/` : "") || (meta.imdbUrl || "").trim() || (meta.imdbId ? `https://www.imdb.com/title/${meta.imdbId}/` : "");
@@ -28865,7 +29846,7 @@ ${extraText}
             posterBox.dispatchEvent(new Event("change", { bubbles: true }));
           }
           const imgUrls = Array.from(new Set(
-            ((_a = (info.picInfo || "").match(/\[img\]([^\[]+?)\[\/img\]/gi)) == null ? void 0 : _a.map((s2) => s2.replace(/\[img\]|\[\/img\]/gi, "").trim()).filter(Boolean).filter((u2) => !cover || u2 !== cover)) || []
+            ((_a2 = (info.picInfo || "").match(/\[img\]([^\[]+?)\[\/img\]/gi)) == null ? void 0 : _a2.map((s2) => s2.replace(/\[img\]|\[\/img\]/gi, "").trim()).filter(Boolean).filter((u2) => !cover || u2 !== cover)) || []
           ));
           const urlBox = document.querySelector('#url_vimages, textarea[name="url_vimages"]');
           if (urlBox && imgUrls.length) {
@@ -28873,12 +29854,12 @@ ${extraText}
             urlBox.dispatchEvent(new Event("input", { bubbles: true }));
             urlBox.dispatchEvent(new Event("change", { bubbles: true }));
           }
-          const extra = buildCmctExtraDescr(meta.description || "", {
+          const extra = withThanks(buildCmctExtraDescr(meta.description || "", {
             mediaInfo: miBox ? mi : "",
             screenshotUrls: urlBox ? imgUrls : [],
             coverUrl: cover,
             hasExternalLink: !!preferredLink
-          });
+          }), meta.title || "");
           setCmctDescrValue(extra);
           repeat(() => setCmctDescrValue(extra), 4, 300);
         } catch {
@@ -29072,7 +30053,7 @@ ${meta.fullMediaInfo || ""}`;
       }
     }
     function buildHDSkySmallDescr(meta) {
-      var _a;
+      var _a2;
       const title = meta.title || "";
       const descr = meta.description || "";
       let small = (meta.subtitle || meta.smallDescr || "").trim();
@@ -29083,7 +30064,7 @@ ${meta.fullMediaInfo || ""}`;
       const parts = small.split("| 类别：");
       if (parts.length > 1) {
         const plus = (parts[1] || "").replace(/【/g, "[").replace(/】/g, "]");
-        const tag = ((_a = plus.match(/\[[^\]]+\]/)) == null ? void 0 : _a[0]) || "";
+        const tag = ((_a2 = plus.match(/\[[^\]]+\]/)) == null ? void 0 : _a2[0]) || "";
         small = (parts[0] || "").trim() + (tag ? ` ${tag}` : "");
       } else {
         small = parts[0].trim();
@@ -29436,7 +30417,7 @@ ${body}
     }
     const retry$3 = (fn, times = 6, delayMs = 250) => repeat(fn, times, delayMs);
     function setAudiencesDropdown(fieldName, value) {
-      var _a;
+      var _a2;
       if (!value)
         return false;
       const hidden = document.querySelector(`.ui-dropdown input[name="${fieldName}"], input.ui-dropdown-value[name="${fieldName}"]`);
@@ -29453,7 +30434,7 @@ ${body}
             if (triggerText)
               triggerText.textContent = (link.textContent || "").trim();
             container.querySelectorAll(".ui-dropdown-list li").forEach((li) => li.classList.remove("is-selected"));
-            (_a = link.closest("li")) == null ? void 0 : _a.classList.add("is-selected");
+            (_a2 = link.closest("li")) == null ? void 0 : _a2.classList.add("is-selected");
             hidden.dispatchEvent(new Event("input", { bubbles: true }));
             hidden.dispatchEvent(new Event("change", { bubbles: true }));
           }
@@ -29515,11 +30496,11 @@ ${body}
       }
       async afterFill(meta) {
         retry$3(() => {
-          var _a;
+          var _a2;
           const title = meta.title || "";
           const descr = meta.description || "";
           if (meta.type === "书籍") {
-            const m2 = (_a = descr.match(/m4a|mp3/i)) == null ? void 0 : _a[0];
+            const m2 = (_a2 = descr.match(/m4a|mp3/i)) == null ? void 0 : _a2[0];
             if (m2)
               meta.audioCodecSel = m2.toUpperCase();
           }
@@ -29877,7 +30858,11 @@ ${body}
           const stdMap = { "8K": "10", "4K": "1", "1080p": "2", "1080i": "3", "720p": "4", SD: "5" };
           setVal$2('select[name="standard_sel"]', stdMap[std] || "2");
           setVal$2('select[name="processing_sel"]', ["UHD", "Blu-ray", "Remux", "DVD"].includes(med) ? "1" : "2");
-          setVal$2('select[name="team_sel"]', "11");
+          const teamSel = document.querySelector('select[name="team_sel"]');
+          if (teamSel) {
+            setVal$2('select[name="team_sel"]', "11");
+            matchTeamOption(teamSel, title);
+          }
           try {
             const labels = getMetaLabels(meta);
             const checkTag = (selector, on) => {
@@ -30160,13 +31145,17 @@ ${body}
             MP3: "4"
           };
           setVal('select[name="audiocodec_sel"]', audioMap[meta.audioCodecSel || ""] || "7");
-          setVal('select[name="team_sel"]', "5");
+          const teamSel = document.querySelector('select[name="team_sel"]');
+          if (teamSel) {
+            setVal('select[name="team_sel"]', "5");
+            matchTeamOption(teamSel, title);
+          }
         });
       }
     }
     class NPUPTEngine extends NexusPHPEngine {
       async afterFill(meta) {
-        var _a, _b;
+        var _a2, _b;
         const typeDict = {
           电影: "401",
           剧集: "402",
@@ -30204,7 +31193,7 @@ ${body}
             dispatchFormEvents(sourceSelEl);
           }
           setFirstFormValue("#torrent_name_field0", getSearchName(title));
-          const year = ((_a = title.match(/(19|20)\d{2}/)) == null ? void 0 : _a[0]) || "";
+          const year = ((_a2 = title.match(/(19|20)\d{2}/)) == null ? void 0 : _a2[0]) || "";
           if (year)
             setFirstFormValue("#torrent_name_field1", year);
         } else if (meta.type === "剧集") {
@@ -30380,11 +31369,11 @@ ${body}
       }
     }
     function extractTeamFromTitle(title) {
-      var _a;
+      var _a2;
       const m2 = String(title || "").match(/-(.*)$/);
       if (!m2)
         return "";
-      return ((_a = m2[1].split(/x264|x265|ac3|aac|dts|-/i).pop()) == null ? void 0 : _a.trim()) || "";
+      return ((_a2 = m2[1].split(/x264|x265|ac3|aac|dts|-/i).pop()) == null ? void 0 : _a2.trim()) || "";
     }
     function getCleanMediaInfo(meta) {
       const info = getMediainfoPictureFromDescr(meta.description || "", { mediumSel: meta.mediumSel });
@@ -30392,7 +31381,7 @@ ${body}
       return { mediainfo, picInfo: info.picInfo || "" };
     }
     async function resolveTmdbByImdb(imdbId) {
-      var _a, _b, _c, _d, _e, _f;
+      var _a2, _b, _c, _d, _e, _f;
       if (!imdbId)
         return {};
       try {
@@ -30406,7 +31395,7 @@ ${body}
           timeout: 1e4
         });
         const data = JSON.parse((resp == null ? void 0 : resp.responseText) || "{}");
-        const movieId = ((_b = (_a = data == null ? void 0 : data.movie_results) == null ? void 0 : _a[0]) == null ? void 0 : _b.id) ? String(data.movie_results[0].id) : void 0;
+        const movieId = ((_b = (_a2 = data == null ? void 0 : data.movie_results) == null ? void 0 : _a2[0]) == null ? void 0 : _b.id) ? String(data.movie_results[0].id) : void 0;
         const tvId = ((_d = (_c = data == null ? void 0 : data.tv_results) == null ? void 0 : _c[0]) == null ? void 0 : _d.id) ? String(data.tv_results[0].id) : ((_f = (_e = data == null ? void 0 : data.tv_episode_results) == null ? void 0 : _e[0]) == null ? void 0 : _f.show_id) ? String(data.tv_episode_results[0].show_id) : void 0;
         return { movieId, tvId };
       } catch {
@@ -30414,11 +31403,11 @@ ${body}
       }
     }
     async function injectGazelleTorrent(meta, siteName) {
-      var _a;
+      var _a2;
       if (!meta.torrentBase64 && !meta.torrentUrl)
         return;
       try {
-        const announce = ((_a = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a.value) || null;
+        const announce = ((_a2 = document.querySelector('input[value*="announce"]')) == null ? void 0 : _a2.value) || null;
         const { TorrentService: TorrentService2 } = await __vitePreload(() => Promise.resolve().then(() => TorrentService$1), false ? "__VITE_PRELOAD__" : void 0);
         const result = await TorrentService2.buildForwardTorrentFile(meta, siteName, announce);
         if (result)
@@ -30489,7 +31478,7 @@ ${body}
     }
     class ANTEngine extends GazelleEngine {
       async fill(meta) {
-        var _a;
+        var _a2;
         await injectGazelleTorrent(meta, this.siteName);
         const settings = await SettingsService.load();
         const title = meta.targetTitle || meta.title || "";
@@ -30502,7 +31491,7 @@ ${body}
         const catEl = document.getElementById("categories");
         if (catEl && $$1(catEl).is(":visible")) {
           setFirstFormValue('#title, input[name="title"]', getSearchName(title), { force: false });
-          const year = ((_a = title.match(/(?:19|20)\d{2}/)) == null ? void 0 : _a[0]) || "";
+          const year = ((_a2 = title.match(/(?:19|20)\d{2}/)) == null ? void 0 : _a2[0]) || "";
           if (year)
             setFirstFormValue('#year, input[name="year"]', year, { force: false });
           if (meta.type === "剧集") {
@@ -30601,13 +31590,13 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
     }
     class TVVEngine extends GazelleEngine {
       async fill(meta) {
-        var _a, _b, _c, _d, _e;
+        var _a2, _b, _c, _d, _e;
         await injectGazelleTorrent(meta, this.siteName);
         const title = meta.targetTitle || meta.title || "";
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || "");
         if (imdbId)
           setFirstFormValue('input[name="imdb_link"]', imdbId);
-        const year = ((_a = title.match(/(?:19|20)\d{2}/g)) == null ? void 0 : _a.pop()) || "";
+        const year = ((_a2 = title.match(/(?:19|20)\d{2}/g)) == null ? void 0 : _a2.pop()) || "";
         if (year)
           setFirstFormValue('#year, input[name="year"]', year, { force: false });
         const showInfo = ((_b = title.match(/S\d+(?:E\d+)?/i)) == null ? void 0 : _b[0]) || "";
@@ -30696,7 +31685,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
     }
     class NBLEngine extends GazelleEngine {
       async fill(meta) {
-        var _a, _b;
+        var _a2, _b;
         await injectGazelleTorrent(meta, this.siteName);
         const title = meta.targetTitle || meta.title || "";
         $$1("#categorywrap, #tvmaze, #mediainfowrap, #checkbutton").show();
@@ -30710,7 +31699,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
             const url = imdbId ? `https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(imdbId)}` : `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(searchName)}`;
             const resp = await GMAdapter.xmlHttpRequest({ method: "GET", url, timeout: 1e4 });
             const data = JSON.parse((resp == null ? void 0 : resp.responseText) || "null");
-            const showId = imdbId ? data == null ? void 0 : data.id : Array.isArray(data) ? (_b = (_a = data[0]) == null ? void 0 : _a.show) == null ? void 0 : _b.id : void 0;
+            const showId = imdbId ? data == null ? void 0 : data.id : Array.isArray(data) ? (_b = (_a2 = data[0]) == null ? void 0 : _a2.show) == null ? void 0 : _b.id : void 0;
             if (showId)
               setFirstFormValue('#tvmazeid, input[name="tvmazeid"]', String(showId), { force: false });
           } catch {
@@ -30727,7 +31716,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
           setAllFormValues("#categories", "1");
         }
         const applyFields = () => {
-          var _a;
+          var _a2;
           const isAnim = /类.{0,5}型.*动画/.test(meta.description || "");
           if (meta.type === "电影")
             setAllFormValues("#releasetype", isAnim ? "7" : "1");
@@ -30772,7 +31761,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
             mediaVal = is4K ? "Web-DL/Rip 4K" : "Web-DL/Rip HD";
           if (mediaVal)
             setAllFormValues('select[name="media"]', mediaVal);
-          const team = ((_a = title.split("-").pop()) == null ? void 0 : _a.trim()) || "";
+          const team = ((_a2 = title.split("-").pop()) == null ? void 0 : _a2.trim()) || "";
           if (team)
             setFirstFormValue("#team", team);
           const { mediainfo } = getCleanMediaInfo(meta);
@@ -30784,7 +31773,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
       }
     }
     function getScTorrentId(currentUrl) {
-      var _a, _b, _c;
+      var _a2, _b, _c;
       try {
         const u2 = new URL(currentUrl);
         const fromUrl = u2.searchParams.get("torrentid") || "";
@@ -30793,7 +31782,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
       } catch {
       }
       const download = $$1('a[href*="action=download"][href*="id="], a[href*="download.php"][href*="id="], a[href*="download&id="]').first().attr("href") || "";
-      const fromDownload = ((_a = download.match(/[?&]id=(\d+)/i)) == null ? void 0 : _a[1]) || "";
+      const fromDownload = ((_a2 = download.match(/[?&]id=(\d+)/i)) == null ? void 0 : _a2[1]) || "";
       if (fromDownload)
         return fromDownload;
       const row = $$1('#torrent_details tr[id*="torrent"], tr[id^="torrent_"], tr[id^="torrent"]').toArray().find((el) => {
@@ -30832,7 +31821,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
       return "SD";
     }
     async function populateScFromImdb(imdbId, meta) {
-      var _a, _b, _c;
+      var _a2, _b, _c;
       if (!imdbId)
         return;
       try {
@@ -30851,7 +31840,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
         setFirstFormValue('input#runtime, input[name="runtime"]', String(data.runtime || ""), { force: false });
         setFirstFormValue('input#tags, input[name="tags"]', data.taglist, { force: false });
         setFirstFormValue('textarea#album_desc, textarea[name="album_desc"]', data.group_desc || meta.synopsis || meta.description || "", { force: false });
-        const image = ((_a = meta.images) == null ? void 0 : _a[0]) || ((_c = (_b = meta.description) == null ? void 0 : _b.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _c[1]) || "";
+        const image = ((_a2 = meta.images) == null ? void 0 : _a2[0]) || ((_c = (_b = meta.description) == null ? void 0 : _b.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _c[1]) || "";
         setFirstFormValue('input[name="image"], input#image', image, { force: false });
       } catch (e2) {
         console.warn("[Auto-Feed][SC] IMDb populate failed:", e2);
@@ -30870,7 +31859,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
         return (!!catalogue || !!title) && (releaseDesc.length > 40 || albumDesc.length > 40);
       }
       async parse() {
-        var _a, _b;
+        var _a2, _b;
         const meta = await super.parse();
         const torrentId = getScTorrentId(this.currentUrl);
         meta.type = "电影";
@@ -30882,16 +31871,16 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
             meta.imdbId = extractImdbId(imdbHref);
           }
           const torrentBox = row;
-          const quote = torrentBox.find("blockquote").has("blockquote").last();
-          if (quote.length) {
-            const innerQuote = quote.find("blockquote").first();
+          const quote2 = torrentBox.find("blockquote").has("blockquote").last();
+          if (quote2.length) {
+            const innerQuote = quote2.find("blockquote").first();
             let description = "";
             const quoteText = (innerQuote.text() || "").trim();
             if (quoteText)
               description += `[quote]${quoteText}[/quote]
 
 `;
-            quote.find("img").each((_2, img) => {
+            quote2.find("img").each((_2, img) => {
               const src = img.getAttribute("src") || img.src || "";
               if (src) {
                 description += `[img]${src}[/img]
@@ -30906,7 +31895,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
             if (converted)
               meta.description = converted;
           }
-          const name2 = (_b = (_a = meta.description.match(/complete.*?name.*?:\s*(.*)/i)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim();
+          const name2 = (_b = (_a2 = meta.description.match(/complete.*?name.*?:\s*(.*)/i)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim();
           if (name2)
             meta.title = name2;
           const download = row.find(`a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"], a[href*="download.php"][href*="${torrentId}"], a[href*="action=download"][href*="${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || $$1(`a[href*="download&id=${torrentId}"], a[href*="download.php?id=${torrentId}"], a[href*="download.php"][href*="${torrentId}"], a[href*="action=download"][href*="${torrentId}"]`).filter((_2, a2) => hrefHasTorrentId(a2.getAttribute("href"), torrentId)).first().attr("href") || "";
@@ -30923,7 +31912,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
         return meta;
       }
       async fill(meta) {
-        var _a, _b, _c;
+        var _a2, _b, _c;
         await super.fill(meta);
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || "");
         setAllFormValues('#catalogue_number, #cataloguenumber, input[name="catalogue_number"], input[name="cataloguenumber"]', imdbId);
@@ -30943,7 +31932,7 @@ ${meta.description || ""}`) ? "EAC3" : "AC3",
         }
         const info = getMediainfoPictureFromDescr(`${meta.fullMediaInfo || ""}
 ${meta.description || ""}`, { mediumSel: meta.mediumSel });
-        const screenshotTags = ((_a = (info.picInfo || "").match(/(\[url=.*?\])?\[img\].*?\[\/img\](\[\/url\])?/gi)) == null ? void 0 : _a.slice(0, 3)) || [];
+        const screenshotTags = ((_a2 = (info.picInfo || "").match(/(\[url=.*?\])?\[img\].*?\[\/img\](\[\/url\])?/gi)) == null ? void 0 : _a2.slice(0, 3)) || [];
         const screenshots = screenshotTags.join("\n");
         const mediainfo = meta.fullMediaInfo || info.mediainfo || "";
         const poster = ((_b = meta.images) == null ? void 0 : _b[0]) || "";
@@ -31007,11 +31996,11 @@ ${meta.description || ""}`, { mediumSel: meta.mediumSel });
         return !!browsecat && (!!ename || !!cname) && (!!external || descr.length > 40);
       }
       async afterParse(meta) {
-        var _a, _b, _c, _d, _e, _f;
+        var _a2, _b, _c, _d, _e, _f;
         try {
           const detailsHtml = $$1('td:contains("详细信息")').filter((_2, el) => (el.textContent || "").trim() === "详细信息").next("td").html() || "";
           if (detailsHtml) {
-            const enName = (_b = (_a = detailsHtml.match(/英文名:<\/b>(.*?)(&nbsp|<br>)/i)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim();
+            const enName = (_b = (_a2 = detailsHtml.match(/英文名:<\/b>(.*?)(&nbsp|<br>)/i)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim();
             if (enName)
               meta.title = enName;
             const cnName = (_d = (_c = detailsHtml.match(/中文名:<\/b>(.*?)(&nbsp|<br>)/i)) == null ? void 0 : _c[1]) == null ? void 0 : _d.trim();
@@ -31043,7 +32032,7 @@ ${meta.description || ""}`, { mediumSel: meta.mediumSel });
         };
       }
       async afterFill(meta) {
-        var _a, _b;
+        var _a2, _b;
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || "");
         const imdbUrl = meta.imdbUrl || (imdbId ? `https://www.imdb.com/title/${imdbId}/` : "");
         const doubanId = meta.doubanId || extractDoubanId(meta.doubanUrl || "");
@@ -31066,7 +32055,7 @@ ${meta.description || ""}`, { mediumSel: meta.mediumSel });
         const catVal = /(?:pad$|ipad)/i.test(title) ? "412" : typeMap[meta.type || ""] || "410";
         selectValue('select[name="browsecat"], select#browsecat', catVal);
         try {
-          (_a = window.getcategory) == null ? void 0 : _a.call(window, "class2", "browsecat");
+          (_a2 = window.getcategory) == null ? void 0 : _a2.call(window, "class2", "browsecat");
         } catch {
         }
         try {
@@ -31082,11 +32071,11 @@ ${meta.description || ""}`, { mediumSel: meta.mediumSel });
         } catch {
         }
         const fillDependent = () => {
-          var _a2, _b2, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
+          var _a3, _b2, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
           setValue("#ename", title.replace(/\s+/g, "."));
           const source = `${meta.description || ""}
 ${meta.synopsis || ""}`.replace(/\[\/?.+?\]/g, "");
-          const cname = meta.sourceSel === "大陆" ? ((_d = (_c = (_b2 = (_a2 = source.match(/(?:片\s*名|中文名)\s*[:：]?\s*([^\r\n]+)/)) == null ? void 0 : _a2[1]) == null ? void 0 : _b2.split("/")) == null ? void 0 : _c[0]) == null ? void 0 : _d.trim()) || "" : ((_h = (_g = (_f = (_e = source.match(/(?:译\s*名|譯\s*名)\s*[:：]?\s*([^\r\n]+)/)) == null ? void 0 : _e[1]) == null ? void 0 : _f.split("/")) == null ? void 0 : _g[0]) == null ? void 0 : _h.trim()) || ((_l = (_k = (_j = (_i = source.match(/(?:片\s*名|中文名)\s*[:：]?\s*([^\r\n]+)/)) == null ? void 0 : _i[1]) == null ? void 0 : _j.split("/")) == null ? void 0 : _k[0]) == null ? void 0 : _l.trim()) || "";
+          const cname = meta.sourceSel === "大陆" ? ((_d = (_c = (_b2 = (_a3 = source.match(/(?:片\s*名|中文名)\s*[:：]?\s*([^\r\n]+)/)) == null ? void 0 : _a3[1]) == null ? void 0 : _b2.split("/")) == null ? void 0 : _c[0]) == null ? void 0 : _d.trim()) || "" : ((_h = (_g = (_f = (_e = source.match(/(?:译\s*名|譯\s*名)\s*[:：]?\s*([^\r\n]+)/)) == null ? void 0 : _e[1]) == null ? void 0 : _f.split("/")) == null ? void 0 : _g[0]) == null ? void 0 : _h.trim()) || ((_l = (_k = (_j = (_i = source.match(/(?:片\s*名|中文名)\s*[:：]?\s*([^\r\n]+)/)) == null ? void 0 : _i[1]) == null ? void 0 : _j.split("/")) == null ? void 0 : _k[0]) == null ? void 0 : _l.trim()) || "";
           setValue("#cname", cname);
           const district = ((_n = (_m = source.match(/(?:地.{0,5}?区|国.{0,5}?家|产.{0,5}?地|產.{0,5}?地)\s*[:：]?\s*([^\r\n]+)/)) == null ? void 0 : _m[1]) == null ? void 0 : _n.trim()) || meta.sourceSel || "";
           setValue("#district", district.replace(/\s+/g, "").replace(/中国大陆|中国/g, "大陆"));
@@ -31268,9 +32257,9 @@ ${meta.synopsis || ""}`.replace(/\[\/?.+?\]/g, "");
         return !!filename && !!infosite && releaseDesc.length > 60;
       }
       async parse() {
-        var _a;
+        var _a2;
         const torrentRowTitle = detailsValue("Torrent");
-        const rawTitle = (torrentRowTitle || ((_a = document.querySelector("h1, .torrentname, .title")) == null ? void 0 : _a.textContent) || document.title).replace(/HD-Torrents\.org\s*-/gi, "").replace(/\s*-\s*HD-Torrents\.org\s*/gi, "").trim();
+        const rawTitle = (torrentRowTitle || ((_a2 = document.querySelector("h1, .torrentname, .title")) == null ? void 0 : _a2.textContent) || document.title).replace(/HD-Torrents\.org\s*-/gi, "").replace(/\s*-\s*HD-Torrents\.org\s*/gi, "").trim();
         const category = detailsValue("Category");
         const genre = detailsValue("Genre");
         const sizeText = detailsValue("Size");
@@ -31282,8 +32271,8 @@ ${meta.synopsis || ""}`.replace(/\[\/?.+?\]/g, "");
         description = cleanHdtDescription(description);
         const info = getMediainfoPictureFromDescr(description);
         const images = (description.match(/\[img\](.*?)\[\/img\]/gi) || []).map((item) => {
-          var _a2;
-          return ((_a2 = item.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _a2[1]) || "";
+          var _a3;
+          return ((_a3 = item.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _a3[1]) || "";
         }).filter(Boolean);
         const download = $$1('a[href*="download.php"]').first().attr("href") || "";
         const meta = {
@@ -31348,9 +32337,8 @@ ${meta.description || ""}`.trim();
         const info = getMediainfoPictureFromDescr(rawDescr, { mediumSel: meta.mediumSel });
         const mediainfo = (meta.fullMediaInfo || info.mediainfo || "").trim();
         const picInfo = (info.picInfo || "").replace(/\n/g, "").replace(/(\[\/img\])(\[img\])/g, "$1 $2").replace(/(\[\/url\])(\[url)/g, "$1 $2");
-        const formatted = `[font=consolas]${mediainfo}[/font]
-
-${picInfo}`.trim();
+        const formatted = `${mediainfo ? `[quote]${simplifyMI(mediainfo, "HDT")}[/quote]
+` : ""}${picInfo}`.trim();
         const applyInfo = () => setFirstFormValue('textarea[name="info"], textarea#info, textarea[name="description"]', formatted || meta.description, { force: true });
         applyInfo();
         [300, 900, 1800].forEach((ms) => window.setTimeout(applyInfo, ms));
@@ -31381,7 +32369,7 @@ ${picInfo}`.trim();
       }
     }
     function buildBtnSceneName(rawName, tvTitle, tvSeries, searchName, descBlob) {
-      var _a, _b, _c, _d, _e;
+      var _a2, _b, _c, _d, _e;
       let name2 = rawName.trim();
       if (name2.match(/S\d+E\d+-E?\d+/)) {
         name2 = name2.replace(name2.match(/S\d+E\d+-E?\d+/)[0], tvTitle);
@@ -31390,7 +32378,7 @@ ${picInfo}`.trim();
       } else if (!name2.match(/S\d+/) && tvTitle && !tvTitle.match(/Season/i)) {
         name2 = name2.replace(searchName, `${searchName} ${tvTitle} `).replace(/ +/g, " ");
       } else if (!name2.match(/S\d+/i) && tvTitle.match(/Season/i)) {
-        const season = ((_a = tvTitle.match(/\d+/)) == null ? void 0 : _a[0]) || "";
+        const season = ((_a2 = tvTitle.match(/\d+/)) == null ? void 0 : _a2[0]) || "";
         if (season) {
           const sTag = season.length < 2 ? `S0${season}` : `S${season}`;
           name2 = name2.replace(searchName, `${searchName} ${sTag} `).replace(/ +/g, " ");
@@ -31619,7 +32607,7 @@ ${mediainfo}
         return meta;
       }
       async fill(meta) {
-        var _a;
+        var _a2;
         this.log("Filling BTN upload form...");
         $$1("#dnu_header").parent().hide();
         let normalizedName = (meta.targetTitle || meta.title || "").trim();
@@ -31651,7 +32639,7 @@ ${mediainfo}
             seriesEl.value = searchName;
             dispatchFormEvents(seriesEl);
           }
-          const seasonNum = ((_a = normalizedName.match(/\bS0?(\d{1,2})\b/i)) == null ? void 0 : _a[1]) || "";
+          const seasonNum = ((_a2 = normalizedName.match(/\bS0?(\d{1,2})\b/i)) == null ? void 0 : _a2[1]) || "";
           const seasonEl = document.getElementById("auto_season");
           if (seasonEl && seasonNum && !seasonEl.value) {
             seasonEl.value = seasonNum;
@@ -31722,7 +32710,7 @@ ${mediainfo}
           $$1("#fill").after(`<div id="remind_desc"><font color="red">请先将mediainfo补充完整后点击辅助发布！！</font></div>`);
         }
         $$1("#fill").off("click.autofeed").on("click.autofeed", () => {
-          var _a2, _b, _c;
+          var _a3, _b, _c;
           $$1("#remind_scenename").find("font").css("color", "yellow").text("已经点击辅助发布，请检查！！");
           const currentName = String($$1("#scenename").val() || normalizedName).trim();
           const tvTitle = String($$1("#title").val() || "").trim();
@@ -31731,7 +32719,7 @@ ${mediainfo}
 ${String($$1("#release_desc").val() || "")}`;
           const built = buildBtnSceneName(currentName, tvTitle, tvSeries, searchName, descBlob);
           if (tvTitle && tvTitle === currentName.replace(/ /g, ".") && /E\d+/i.test(currentName) && !/S\d+E\d+/i.test(currentName)) {
-            const ep = (_a2 = tvTitle.match(/E\d+/i)) == null ? void 0 : _a2[0];
+            const ep = (_a3 = tvTitle.match(/E\d+/i)) == null ? void 0 : _a3[0];
             if (ep)
               $$1("#title").val(`S01${ep}`);
           }
@@ -31822,11 +32810,11 @@ ${String($$1("#release_desc").val() || "")}`;
       dispatchFormEvents(el);
     }
     function extractChineseTitleFromMeta(meta) {
-      var _a, _b;
+      var _a2, _b;
       const descr = meta.description || "";
       const lines = descr.match(/(?:译|片)\s*?名[^\r\n]*/g) || [];
       for (const line of lines) {
-        const name2 = ((_b = (_a = line.split(/(?:译|片).*?名/).pop()) == null ? void 0 : _a.split("/")[0]) == null ? void 0 : _b.trim()) || "";
+        const name2 = ((_b = (_a2 = line.split(/(?:译|片).*?名/).pop()) == null ? void 0 : _a2.split("/")[0]) == null ? void 0 : _b.trim()) || "";
         if (/[\u4e00-\u9fa5]/.test(name2))
           return name2;
       }
@@ -31863,7 +32851,7 @@ ${String($$1("#release_desc").val() || "")}`;
         return !!eng && descr.length > 20;
       }
       async parse() {
-        var _a;
+        var _a2;
         this.log("Parsing HDRoute page...");
         const title = $$1(".details-title-eng").first().text().trim() || $$1(".torrent-title-eng, h1").first().text().trim() || document.title.replace(/\s*-\s*HDRoute.*$/i, "").trim();
         const chsTitle = $$1(".details-title-chs").first().text().trim();
@@ -31905,7 +32893,7 @@ ${quoted[0]}
             images.push(src);
         });
         const info = getMediainfoPictureFromDescr(description);
-        const blob = `${title} ${smallDescr} ${((_a = document.querySelector(".details-info, .torrent-info")) == null ? void 0 : _a.textContent) || ""} ${description}`;
+        const blob = `${title} ${smallDescr} ${((_a2 = document.querySelector(".details-info, .torrent-info")) == null ? void 0 : _a2.textContent) || ""} ${description}`;
         const torrentFilename = title ? `${title.replace(/\s+/g, ".")}.torrent` : void 0;
         return {
           title,
@@ -31931,7 +32919,7 @@ ${quoted[0]}
         };
       }
       async fill(meta) {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a2, _b, _c, _d, _e, _f, _g;
         this.log("Filling HDRoute upload form...");
         const titleChsEl = document.getElementById("title_chs");
         if (titleChsEl && !titleChsEl.value) {
@@ -31944,7 +32932,7 @@ ${quoted[0]}
         const smallDescr = (meta.smallDescr || meta.subtitle || "").trim();
         if (smallDescr) {
           setFirstFormValue('input[name="title_sub"]', smallDescr, { force: true });
-          const oneSentence = ((_a = smallDescr.match(/【(.*?版原盘)】/)) == null ? void 0 : _a[1]) || ((_b = smallDescr.match(/.版原盘/)) == null ? void 0 : _b[0]) || "";
+          const oneSentence = ((_a2 = smallDescr.match(/【(.*?版原盘)】/)) == null ? void 0 : _a2[1]) || ((_b = smallDescr.match(/.版原盘/)) == null ? void 0 : _b[0]) || "";
           if (oneSentence) {
             setFirstFormValue('input[name="title_one_sentence"]', oneSentence, { force: true });
           }
@@ -32366,7 +33354,7 @@ ${mediainfo}
         }
       }
       async parse() {
-        var _a;
+        var _a2;
         this.log(`Parsing ${this.siteName} page...`);
         const readTableField = (label) => {
           const wanted = label.toLowerCase();
@@ -32390,7 +33378,7 @@ ${mediainfo}
           type2 = "剧集";
         else if (/Movie/i.test(typeRaw))
           type2 = "电影";
-        const miRaw = (((_a = document.getElementById("collapseMediaInfo")) == null ? void 0 : _a.textContent) || "").trim();
+        const miRaw = (((_a2 = document.getElementById("collapseMediaInfo")) == null ? void 0 : _a2.textContent) || "").trim();
         const mediainfo = cleanMediaInfoText(miRaw);
         const images = [];
         let imgBbcode = "";
@@ -32451,7 +33439,7 @@ ${mediainfo}
         };
       }
       async fill(meta) {
-        var _a, _b;
+        var _a2, _b;
         this.log(`Filling ${this.siteName} upload form...`);
         const fileNameInput = document.getElementById("file_name");
         if (fileNameInput) {
@@ -32515,7 +33503,7 @@ ${mediainfo}
         if (meta.torrentBase64 || meta.torrentUrl) {
           try {
             const { TorrentService: TorrentService2 } = await __vitePreload(() => Promise.resolve().then(() => TorrentService$1), false ? "__VITE_PRELOAD__" : void 0);
-            const announce = ((_b = (_a = document.body.textContent) == null ? void 0 : _a.match(/https?:\/\/[^\s"'<>]*announce[^\s"'<>]*/i)) == null ? void 0 : _b[0]) || null;
+            const announce = ((_b = (_a2 = document.body.textContent) == null ? void 0 : _a2.match(/https?:\/\/[^\s"'<>]*announce[^\s"'<>]*/i)) == null ? void 0 : _b[0]) || null;
             const result = await TorrentService2.buildForwardTorrentFile(meta, this.siteName, announce);
             const fileInput = document.querySelector('input[type="file"]#torrent_file, input[type="file"][name="torrent_file"]');
             if (result && fileInput) {
@@ -32591,11 +33579,11 @@ ${mediainfo}
         };
       }
       async fill(meta) {
-        var _a, _b;
+        var _a2, _b;
         this.log("Filling CG upload form...");
         const title = (meta.targetTitle || meta.title || "").trim();
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || "") || "";
-        const year = ((_a = title.match(/\b((?:19|20)\d{2})\b/)) == null ? void 0 : _a[1]) || ((_b = (meta.description || "").match(/年代[^\d]*((?:19|20)\d{2})/)) == null ? void 0 : _b[1]) || "";
+        const year = ((_a2 = title.match(/\b((?:19|20)\d{2})\b/)) == null ? void 0 : _a2[1]) || ((_b = (meta.description || "").match(/年代[^\d]*((?:19|20)\d{2})/)) == null ? void 0 : _b[1]) || "";
         if (title)
           setFirstFormValue('input[name="name"]', title, { force: true });
         if (year)
@@ -32608,8 +33596,8 @@ ${mediainfo}
             return;
           const opt = Array.from(sel.options).find(
             (o2) => {
-              var _a2;
-              return o2.value.toLowerCase() === val.toLowerCase() || ((_a2 = o2.textContent) == null ? void 0 : _a2.trim().toLowerCase()) === val.toLowerCase();
+              var _a3;
+              return o2.value.toLowerCase() === val.toLowerCase() || ((_a3 = o2.textContent) == null ? void 0 : _a3.trim().toLowerCase()) === val.toLowerCase();
             }
           );
           if (opt) {
@@ -32747,8 +33735,8 @@ ${mediainfo}
         return /^\/torrents\/\d+(?:\/)?$/i.test(url.pathname || "");
       }
       async parse() {
-        var _a;
-        const title = ($$1("#title").text() || ((_a = document.querySelector("h1")) == null ? void 0 : _a.textContent) || document.title).trim();
+        var _a2;
+        const title = ($$1("#title").text() || ((_a2 = document.querySelector("h1")) == null ? void 0 : _a2.textContent) || document.title).trim();
         const contentInfo = $$1("#details_content_info").text().trim();
         const creator = $$1("#creatorlist").text().trim();
         const smallDescr = [contentInfo, creator].filter(Boolean).join(" | ");
@@ -32890,9 +33878,9 @@ ${mi}
         return isPage(url, "details.php") && hasIdQuery(url);
       }
       async parse() {
-        var _a;
+        var _a2;
         const dlText = $$1('#highlighted a[href*="download"]').first().text().trim();
-        const title = (dlText ? (_a = dlText.split("/").pop()) == null ? void 0 : _a.trim() : "") || $$1("h1").first().text().trim() || document.title;
+        const title = (dlText ? (_a2 = dlText.split("/").pop()) == null ? void 0 : _a2.trim() : "") || $$1("h1").first().text().trim() || document.title;
         const imdbUrl = matchLink("imdb", $$1("#highlighted").html() || document.body.innerHTML) || "";
         const descrTd = $$1("td:contains(Description)").next();
         let mediainfo = "";
@@ -33094,9 +34082,9 @@ ${mi}
         return isPage(url, "details.php") && hasIdQuery(url);
       }
       async parse() {
-        var _a;
+        var _a2;
         const title = ($$1("h1").first().text() || document.title).trim();
-        const imdbHtml = ((_a = document.querySelector(".IMDBtable")) == null ? void 0 : _a.innerHTML) || document.body.innerHTML;
+        const imdbHtml = ((_a2 = document.querySelector(".IMDBtable")) == null ? void 0 : _a2.innerHTML) || document.body.innerHTML;
         const imdbUrl = matchLink("imdb", imdbHtml) || "";
         const dlHref = $$1('a[href*="download.php"]').first().attr("href") || "";
         return enrichVideoMeta(
@@ -33124,11 +34112,11 @@ ${mi}
       ).trim();
     }
     function setReactInput(el, value) {
-      var _a;
+      var _a2;
       if (!el)
         return;
       const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      const setter = (_a = Object.getOwnPropertyDescriptor(proto, "value")) == null ? void 0 : _a.set;
+      const setter = (_a2 = Object.getOwnPropertyDescriptor(proto, "value")) == null ? void 0 : _a2.set;
       if (setter)
         setter.call(el, value);
       else
@@ -33272,12 +34260,12 @@ ${meta.description || ""}`.trim();
       async fill(meta) {
         const settings = await SettingsService.load();
         const applyToForm = async (form) => {
-          var _a, _b;
+          var _a2, _b;
           if (!(form == null ? void 0 : form.setFieldsValue))
             return;
           const rawDescr = meta.description || "";
           const info = getMediainfoPictureFromDescr(rawDescr, { mediumSel: meta.mediumSel });
-          const poster = ((_a = meta.images) == null ? void 0 : _a[0]) || ((_b = rawDescr.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _b[1]) || "";
+          const poster = ((_a2 = meta.images) == null ? void 0 : _a2[0]) || ((_b = rawDescr.match(/\[img\](.*?)\[\/img\]/i)) == null ? void 0 : _b[1]) || "";
           const payload = {
             showName: meta.targetTitle || meta.title || "",
             shortDesc: meta.smallDescr || meta.subtitle || "",
@@ -33312,8 +34300,8 @@ ${meta.description || ""}`.trim();
           }
         };
         window.addEventListener("torrentAddPageReady", (e2) => {
-          var _a;
-          applyToForm((_a = e2 == null ? void 0 : e2.detail) == null ? void 0 : _a.form).catch(() => {
+          var _a2;
+          applyToForm((_a2 = e2 == null ? void 0 : e2.detail) == null ? void 0 : _a2.form).catch(() => {
           });
         }, { once: true });
         const nameInput = document.querySelector('input[id*="showName"], input[name="showName"]');
@@ -33350,11 +34338,11 @@ ${meta.description || ""}`.trim();
           setReactInput(document.querySelector("#torrent-douban-id"), meta.doubanUrl);
         }
         const selectRadix = async (selector, label) => {
-          var _a;
+          var _a2;
           const trigger = document.querySelector(selector);
           if (!trigger || !label)
             return;
-          if ((((_a = trigger.querySelector('[data-slot="select-value"]')) == null ? void 0 : _a.textContent) || "").trim() === label)
+          if ((((_a2 = trigger.querySelector('[data-slot="select-value"]')) == null ? void 0 : _a2.textContent) || "").trim() === label)
             return;
           trigger.click();
           await sleep(150);
@@ -33370,10 +34358,10 @@ ${meta.description || ""}`.trim();
         await selectRadix("#torrent-facet-resolution", stdMap[meta.standardSel || ""] || "其他");
         const medMap = { "Blu-ray": "Blu-ray", UHD: "UHD Blu-ray", Remux: "Blu-ray", Encode: "Blu-ray", "WEB-DL": "WEB-DL", HDTV: "HDTV", DVD: "DVDRip" };
         await selectRadix("#torrent-facet-source", medMap[meta.mediumSel || ""] || "其他");
-        setReactInput(document.querySelector("#torrent-description"), bbcodeToMarkdown(meta.description || ""));
-        const info = getMediainfoPictureFromDescr(`${meta.fullMediaInfo || ""}
-${meta.description || ""}`);
-        setReactInput(document.querySelector("#torrent-media-info"), (meta.fullMediaInfo || info.mediainfo || "").trim());
+        const mediaInfoBox = document.querySelector("#torrent-media-info");
+        const content = buildNexusContent(meta, this.siteName, { mediaInfo: !!mediaInfoBox, screenshots: false });
+        setReactInput(document.querySelector("#torrent-description"), bbcodeToMarkdown(content.description));
+        setReactInput(mediaInfoBox, content.mediaInfo);
         if (settings.defaultAnonymous) {
           const cb = document.querySelector('[role="checkbox"][aria-labelledby="torrent-anonymous-label"]');
           if (cb && cb.getAttribute("aria-checked") !== "true")
@@ -33420,7 +34408,7 @@ ${meta.description || ""}`);
         }
       }
       async fill(meta) {
-        var _a, _b;
+        var _a2, _b;
         const settings = await SettingsService.load();
         const isStep2 = !!document.getElementById("bigname");
         if (!isStep2) {
@@ -33441,7 +34429,7 @@ ${meta.description || ""}`);
         setFirstFormValue("#bigname", meta.targetTitle || meta.title || "");
         setAllFormValues('input[name="small_descr"]', meta.smallDescr || meta.subtitle || "");
         setAllFormValues('input[name="url"]', meta.imdbUrl || "");
-        const poster = ((_a = meta.images) == null ? void 0 : _a[0]) || ((_b = (meta.description || "").match(/\[img\](\S+?)\[\/img\]/i)) == null ? void 0 : _b[1]) || "";
+        const poster = ((_a2 = meta.images) == null ? void 0 : _a2[0]) || ((_b = (meta.description || "").match(/\[img\](\S+?)\[\/img\]/i)) == null ? void 0 : _b[1]) || "";
         if (poster)
           setAllFormValues('input[name="posterimg"]', poster);
         const info = getMediainfoPictureFromDescr(meta.description || "", { mediumSel: meta.mediumSel });
@@ -33497,7 +34485,7 @@ ${meta.description || ""}`);
         super(config, url);
       }
       async fill(meta) {
-        var _a, _b, _c, _d;
+        var _a2, _b, _c, _d;
         await super.fill(meta);
         const origDescr = meta.description || "";
         let htmlDescr = origDescr.replace(/^\n+/, "").replace(/\n/g, "<br />").replace(/\[(quote|quote=.+?|hide=.+?)\]/gi, '<fieldset style="font-family: Consolas,sans-serif"><legend><span style="color:white;background-color:black">&nbsp;引用&nbsp;</span></legend>').replace(/\[(\/)?(quote|hide)\]/gi, "<$1fieldset>").replace(/\[color=(.+?)\]/gi, '<span style="color: $1">').replace(/\[\/color\]/gi, "</span>").replace(/\[size=(.+?)\]/gi, '<font size="$1">').replace(/\[\/size\]/gi, "</font>").replace(/\[url=(.+?)\](.+?)\[\/url\]/gi, '<a href="$1">$2</a>').replace(/\[(\/)?b\]/gi, "<$1strong>").replace(/\[img\](.+?)\[\/img\]/gi, '<img src="$1"/>');
@@ -33516,7 +34504,7 @@ ${meta.description || ""}`);
             setAllFormValues('input[name="movie_country"]', isUs ? "北美" : "欧洲");
           }
           setAllFormValues('input[name="movie_ename0day"]', (meta.targetTitle || meta.title || "").replace(/ /g, "."));
-          const cnameLine = ((_b = (_a = origDescr.match(/(?:◎译.*名|◎片.*名)([^\n]+)/)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim()) || "";
+          const cnameLine = ((_b = (_a2 = origDescr.match(/(?:◎译.*名|◎片.*名)([^\n]+)/)) == null ? void 0 : _a2[1]) == null ? void 0 : _b.trim()) || "";
           if (/[\u4e00-\u9fa5]/.test(cnameLine)) {
             const cname = cnameLine.replace(/\s+/g, "").split("/").slice(0, 2).join("/");
             setAllFormValues('input[name="movie_cname"]', cname);
@@ -33632,7 +34620,7 @@ ${meta.description || ""}`);
         return new EngineClass(config, url);
       }
       static matchConfig(url) {
-        var _a, _b, _c, _d;
+        var _a2, _b, _c, _d;
         let host = "";
         try {
           host = new URL(url).hostname.toLowerCase();
@@ -33643,7 +34631,7 @@ ${meta.description || ""}`);
           if (config.keywords.some((k2) => host.includes(k2))) {
             return config;
           }
-          if ((_b = (_a = config.match) == null ? void 0 : _a.source) == null ? void 0 : _b.some((r2) => r2.test(url)))
+          if ((_b = (_a2 = config.match) == null ? void 0 : _a2.source) == null ? void 0 : _b.some((r2) => r2.test(url)))
             return config;
           if ((_d = (_c = config.match) == null ? void 0 : _c.target) == null ? void 0 : _d.some((r2) => r2.test(url)))
             return config;
@@ -33652,7 +34640,7 @@ ${meta.description || ""}`);
       }
     }
     function getGroupName(name2, torrentInfo = "") {
-      var _a;
+      var _a2;
       if (typeof name2 !== "string")
         return "Null";
       try {
@@ -33661,7 +34649,7 @@ ${meta.description || ""}`);
         const special = name2.match(/(KJNU|tomorrow505|KG|BMDru|BobDobbs|Dusictv|AFKI)$/i);
         if (special)
           return special[1];
-        let tmpName = ((_a = name2.match(/-(.*)/)) == null ? void 0 : _a[1].split(/-/).pop()) || "";
+        let tmpName = ((_a2 = name2.match(/-(.*)/)) == null ? void 0 : _a2[1].split(/-/).pop()) || "";
         if (tmpName.match(/AC3|[\. ]DD[\. \+p]|AAC|x264|x265|h.264|h.265|NTSC|PAL|DVD9|DVD5/i)) {
           if (torrentInfo.match(/Scene/)) {
             name2 = name2.split("-")[0];
@@ -33777,10 +34765,10 @@ ${meta.description || ""}`);
             return false;
           const releases = {};
           pageData.Movies.forEach((movie) => {
-            var _a;
-            (_a = movie.GroupingQualities) == null ? void 0 : _a.forEach((group) => {
-              var _a2;
-              (_a2 = group.Torrents) == null ? void 0 : _a2.forEach((torrent) => {
+            var _a2;
+            (_a2 = movie.GroupingQualities) == null ? void 0 : _a2.forEach((group) => {
+              var _a3;
+              (_a3 = group.Torrents) == null ? void 0 : _a3.forEach((torrent) => {
                 if (torrent.ReleaseGroup) {
                   releases[torrent.TorrentId] = torrent.ReleaseGroup;
                 } else if (torrent.ReleaseName) {
@@ -33792,9 +34780,9 @@ ${meta.description || ""}`);
           const applyTo = (scope) => {
             const root = scope || $$1("body");
             root.find('tbody a.torrent-info-link[href*="torrentid="]').each(function() {
-              var _a;
+              var _a2;
               const href = this.href || "";
-              const id = (_a = href.match(/\btorrentid=(\d+)\b/)) == null ? void 0 : _a[1];
+              const id = (_a2 = href.match(/\btorrentid=(\d+)\b/)) == null ? void 0 : _a2[1];
               if (!id)
                 return;
               const groupname = releases[parseInt(id, 10)] || "";
@@ -33809,8 +34797,8 @@ ${meta.description || ""}`);
               const MutationObserverCtor = window.MutationObserver || window.WebKitMutationObserver;
               const observer = new MutationObserverCtor((mutationRecords) => {
                 mutationRecords.forEach((mutation) => {
-                  var _a;
-                  if (!((_a = mutation == null ? void 0 : mutation.addedNodes) == null ? void 0 : _a.length))
+                  var _a2;
+                  if (!((_a2 = mutation == null ? void 0 : mutation.addedNodes) == null ? void 0 : _a2.length))
                     return;
                   applyTo($$1(mutation.addedNodes));
                 });
@@ -34133,13 +35121,13 @@ ${meta.description || ""}`);
     }
     class QuickSearchService {
       static normalizeListSearchName(name2) {
-        var _a;
+        var _a2;
         const raw = String(name2 || "").trim();
         if (!raw)
           return "";
         let searchName = getSearchName(raw) || raw;
         if (raw.match(/S\d+/i)) {
-          const number = (_a = raw.match(/S(\d+)/i)) == null ? void 0 : _a[1];
+          const number = (_a2 = raw.match(/S(\d+)/i)) == null ? void 0 : _a2[1];
           if (number)
             searchName = `${searchName} Season ${parseInt(number, 10)}`;
         }
@@ -34187,7 +35175,7 @@ ${meta.description || ""}`);
         }
       }
       static async tryInjectList() {
-        var _a, _b, _c;
+        var _a2, _b, _c;
         const url = window.location.href;
         const settings = await SettingsService.load();
         const quickSearchOpts = resolveQuickSearchSetting(settings);
@@ -34232,12 +35220,12 @@ ${meta.description || ""}`);
             if (!(pageData == null ? void 0 : pageData.Movies))
               return { groupMap, imdbMap, titleMap };
             pageData.Movies.forEach((movie) => {
-              var _a2;
+              var _a3;
               const imdbId = extractImdbId(String((movie == null ? void 0 : movie.ImdbId) || ""));
               const movieTitle = String((movie == null ? void 0 : movie.Title) || (movie == null ? void 0 : movie.Name) || (movie == null ? void 0 : movie.GroupName) || "").trim();
-              (_a2 = movie.GroupingQualities) == null ? void 0 : _a2.forEach((group) => {
-                var _a3;
-                (_a3 = group.Torrents) == null ? void 0 : _a3.forEach((torrent) => {
+              (_a3 = movie.GroupingQualities) == null ? void 0 : _a3.forEach((group) => {
+                var _a4;
+                (_a4 = group.Torrents) == null ? void 0 : _a4.forEach((torrent) => {
                   const tid = String((torrent == null ? void 0 : torrent.TorrentId) || "");
                   if (!tid)
                     return;
@@ -34255,7 +35243,7 @@ ${meta.description || ""}`);
           }
           return { groupMap, imdbMap, titleMap };
         };
-        if (url.match(/^https:\/\/hdbits\.org\/browse/i) && ((_a = settings.showSearchOnList) == null ? void 0 : _a.HDB)) {
+        if (url.match(/^https:\/\/hdbits\.org\/browse/i) && ((_a2 = settings.showSearchOnList) == null ? void 0 : _a2.HDB)) {
           $$1("#torrent-list").find("tr").each((_2, row) => {
             const html = $$1(row).html() || "";
             const imdbId = extractImdbId(html);
@@ -34273,10 +35261,10 @@ ${meta.description || ""}`);
         if (url.match(/^https:\/\/passthepopcorn\.me\/torrents\.php/i) && ((_b = settings.showSearchOnList) == null ? void 0 : _b.PTP)) {
           const { groupMap, imdbMap, titleMap } = buildPtpMaps();
           $$1("tbody tr.basic-movie-list__details-row").each((_2, row) => {
-            var _a2, _b2;
+            var _a3, _b2;
             const html = $$1(row).html() || "";
             const $row = $$1(row);
-            const tid = ((_b2 = (_a2 = $row.find('a[href*="torrentid="]').first().attr("href")) == null ? void 0 : _a2.match(/torrentid=(\d+)/i)) == null ? void 0 : _b2[1]) || "";
+            const tid = ((_b2 = (_a3 = $row.find('a[href*="torrentid="]').first().attr("href")) == null ? void 0 : _a3.match(/torrentid=(\d+)/i)) == null ? void 0 : _b2[1]) || "";
             const imdbId = extractImdbId(html) || (tid ? imdbMap[tid] : "");
             if (!imdbId)
               return;
@@ -34292,10 +35280,10 @@ ${meta.description || ""}`);
             }
           });
           $$1('tbody a.torrent-info-link[href*="torrentid="]').each((_2, link) => {
-            var _a2;
+            var _a3;
             const $link = $$1(link);
             const href = $link.attr("href") || "";
-            const tid = ((_a2 = href.match(/torrentid=(\d+)/i)) == null ? void 0 : _a2[1]) || "";
+            const tid = ((_a3 = href.match(/torrentid=(\d+)/i)) == null ? void 0 : _a3[1]) || "";
             if (!tid)
               return;
             if (settings.ptpShowGroupName) {
@@ -34314,7 +35302,7 @@ ${meta.description || ""}`);
         if (url.match(/^https:\/\/(www\.)?(hd-torrents\.org|hdts\.ru)\/torrents/i) && ((_c = settings.showSearchOnList) == null ? void 0 : _c.HDT)) {
           const rows = $$1(".mainblockcontenttt tr, .hdblock:eq(1) tr").toArray();
           rows.forEach((row) => {
-            var _a2;
+            var _a3;
             const $row = $$1(row);
             const candidates = [$row.find("td:eq(2)"), $row.find("td:eq(1)")].filter((cell) => cell.length);
             for (const $td of candidates) {
@@ -34325,7 +35313,7 @@ ${meta.description || ""}`);
               if (!imdbId)
                 continue;
               let title = this.normalizeListSearchName(name2);
-              const season = ((_a2 = name2.match(/S(\d+)/i)) == null ? void 0 : _a2[1]) || "";
+              const season = ((_a3 = name2.match(/S(\d+)/i)) == null ? void 0 : _a3[1]) || "";
               if (season && !/Season\s+\d+/i.test(title)) {
                 title = `${title} Season ${parseInt(season, 10)}`;
               }
@@ -34337,7 +35325,7 @@ ${meta.description || ""}`);
         }
       }
       static injectDoubanTools(settings) {
-        var _a;
+        var _a2;
         const uiText = getUiText(settings == null ? void 0 : settings.uiLanguage);
         if (document.body.dataset.autofeedDouban === "1")
           return;
@@ -34430,7 +35418,7 @@ ${meta.description || ""}`);
           }
         });
         if (settings == null ? void 0 : settings.showQuickSearchOnDouban) {
-          const searchName = (((_a = $title.text().trim().match(/[a-z ]{2,200}/i)) == null ? void 0 : _a[0]) || $title.text().trim()).replace(/season/i, "");
+          const searchName = (((_a2 = $title.text().trim().match(/[a-z ]{2,200}/i)) == null ? void 0 : _a2[0]) || $title.text().trim()).replace(/season/i, "");
           const quickSearchOpts = resolveQuickSearchSetting(settings);
           this.injectQuickSearch(
             $title,
@@ -34479,7 +35467,7 @@ ${meta.description || ""}`);
       }
     }
     function extractPageTorrentId(url) {
-      var _a;
+      var _a2;
       try {
         const u2 = new URL(url, "https://example.invalid");
         const tid = u2.searchParams.get("torrentid") || "";
@@ -34487,10 +35475,10 @@ ${meta.description || ""}`);
           return tid;
       } catch {
       }
-      return ((_a = url.match(/[?&]torrentid=(\d+)/i)) == null ? void 0 : _a[1]) || "";
+      return ((_a2 = url.match(/[?&]torrentid=(\d+)/i)) == null ? void 0 : _a2[1]) || "";
     }
     function extractDownloadTorrentId(url) {
-      var _a;
+      var _a2;
       const raw = String(url || "").trim();
       if (!raw)
         return "";
@@ -34504,7 +35492,7 @@ ${meta.description || ""}`);
           return id;
       } catch {
       }
-      return ((_a = raw.match(/[?&](?:torrentid|id)=(\d+)/i)) == null ? void 0 : _a[1]) || "";
+      return ((_a2 = raw.match(/[?&](?:torrentid|id)=(\d+)/i)) == null ? void 0 : _a2[1]) || "";
     }
     function isSameTorrentPageUrl(cachedUrl, currentUrl) {
       if (!cachedUrl || !currentUrl)
@@ -34596,8 +35584,8 @@ ${meta.description || ""}`);
         return Object.keys(config.qbittorrent || {}).length > 0 || Object.keys(config.transmission || {}).length > 0 || Object.keys(config.deluge || {}).length > 0;
       }
       static removeSidebar() {
-        var _a, _b, _c;
-        (_a = document.getElementById("autofeed-remote-sidebar")) == null ? void 0 : _a.remove();
+        var _a2, _b, _c;
+        (_a2 = document.getElementById("autofeed-remote-sidebar")) == null ? void 0 : _a2.remove();
         (_b = document.getElementById("autofeed-remote-dialog")) == null ? void 0 : _b.remove();
         (_c = document.getElementById("autofeed-remote-toast")) == null ? void 0 : _c.remove();
       }
@@ -34920,7 +35908,7 @@ ${meta.description || ""}`);
         };
       }
       static enableDrag() {
-        var _a;
+        var _a2;
         const sidebar = document.getElementById("autofeed-remote-sidebar");
         if (!sidebar)
           return;
@@ -34981,7 +35969,7 @@ ${meta.description || ""}`);
           sidebar.style.top = `${clamped.y}px`;
         };
         window.addEventListener("resize", onResize, { passive: true });
-        (_a = window.visualViewport) == null ? void 0 : _a.addEventListener("resize", onResize, { passive: true });
+        (_a2 = window.visualViewport) == null ? void 0 : _a2.addEventListener("resize", onResize, { passive: true });
         header.addEventListener("mousedown", (e2) => {
           if (e2.button !== 0)
             return;
@@ -35339,7 +36327,7 @@ ${meta.description || ""}`);
         }
       }
       static async testTransmission(server) {
-        var _a;
+        var _a2;
         const uiText = getUiText((await SettingsService.load()).uiLanguage);
         const host = this.normalizeHost(server.url);
         if (!host)
@@ -35382,7 +36370,7 @@ ${meta.description || ""}`);
           if (first.status !== 409)
             return { ok: false, message: `${uiText("RPC 失败", "RPC failed")}: HTTP ${first.status}` };
           const match = (first.responseHeaders || "").match(/X-Transmission-Session-Id:\s*(.+)/i);
-          const sid = (_a = match == null ? void 0 : match[1]) == null ? void 0 : _a.trim();
+          const sid = (_a2 = match == null ? void 0 : match[1]) == null ? void 0 : _a2.trim();
           if (!sid)
             return { ok: false, message: uiText("RPC 失败: 缺少 Session-Id", "RPC failed: missing Session-Id.") };
           const second = await requestOnce(sid);
@@ -35878,12 +36866,12 @@ ${meta.description || ""}`);
         document.body.dataset.autofeedUploadFetch = "1";
       }
       static readActiveDescr(descrEl) {
-        var _a, _b, _c, _d, _e, _f;
+        var _a2, _b, _c, _d, _e, _f;
         if (!descrEl)
           return "";
         try {
           const pageWin = typeof globalThis.unsafeWindow !== "undefined" ? globalThis.unsafeWindow : window;
-          const inst = ((_b = (_a = pageWin == null ? void 0 : pageWin.sceditor) == null ? void 0 : _a.instance) == null ? void 0 : _b.call(_a, descrEl)) || (pageWin == null ? void 0 : pageWin.jQuery) && ((_d = (_c = pageWin.jQuery(descrEl)) == null ? void 0 : _c.sceditor) == null ? void 0 : _d.call(_c, "instance")) || ((_f = (_e = window.sceditor) == null ? void 0 : _e.instance) == null ? void 0 : _f.call(_e, descrEl));
+          const inst = ((_b = (_a2 = pageWin == null ? void 0 : pageWin.sceditor) == null ? void 0 : _a2.instance) == null ? void 0 : _b.call(_a2, descrEl)) || (pageWin == null ? void 0 : pageWin.jQuery) && ((_d = (_c = pageWin.jQuery(descrEl)) == null ? void 0 : _c.sceditor) == null ? void 0 : _d.call(_c, "instance")) || ((_f = (_e = window.sceditor) == null ? void 0 : _e.instance) == null ? void 0 : _f.call(_e, descrEl));
           if (inst && typeof inst.val === "function") {
             return String(inst.val() || "");
           }
@@ -35892,7 +36880,7 @@ ${meta.description || ""}`);
         return descrEl.value || "";
       }
       static applyPtgenToForm(adapter, merged, result, flags) {
-        var _a, _b, _c, _d;
+        var _a2, _b, _c, _d;
         const siteName = adapter.siteName;
         const config = adapter.getConfig();
         let changes = 0;
@@ -35912,7 +36900,7 @@ ${meta.description || ""}`);
               });
             }
           } else {
-            const imdbSel = ((_a = config.selectors) == null ? void 0 : _a.imdbInput) || 'input[name="imdb_id"], input[name="imdbid"], input[name="imdb"], input[name="imdb_url"], input[name="imdburl"], input[name="pt_gen[imdb][link]"], input[name="url"][type="text"], input[name="url"][type="url"]';
+            const imdbSel = ((_a2 = config.selectors) == null ? void 0 : _a2.imdbInput) || 'input[name="imdb_id"], input[name="imdbid"], input[name="imdb"], input[name="imdb_url"], input[name="imdburl"], input[name="pt_gen[imdb][link]"], input[name="url"][type="text"], input[name="url"][type="url"]';
             if (imdbUrl || imdbId) {
               document.querySelectorAll(imdbSel).forEach((node) => {
                 const input = node;
@@ -35996,7 +36984,7 @@ ${rest}` : result.format;
         return changes;
       }
       static applyRegionSelectOnly(siteName, config, region, format) {
-        var _a;
+        var _a2;
         const setSelect = (sel, val) => {
           if (!sel)
             return false;
@@ -36025,7 +37013,7 @@ ${rest}` : result.format;
           const sel = document.querySelector('select[name="team_sel"]') || document.querySelector('select[name="team"]');
           return setSelect(sel, String(val));
         }
-        if ((_a = config.nexusProfile) == null ? void 0 : _a.source) {
+        if ((_a2 = config.nexusProfile) == null ? void 0 : _a2.source) {
           const items = resolveNexusProfileValues(
             { sourceSel: region, description: format },
             { source: config.nexusProfile.source }
@@ -36082,12 +37070,12 @@ ${rest}` : result.format;
         return false;
       }
       static applyInputs(meta) {
-        var _a;
+        var _a2;
         const next = { ...meta };
         const rawInputs = Array.from(document.querySelectorAll("input"));
         const rawTextareas = Array.from(document.querySelectorAll("textarea"));
         const titleInput = document.querySelector('input[name="name"], #name');
-        if ((_a = titleInput == null ? void 0 : titleInput.value) == null ? void 0 : _a.trim()) {
+        if ((_a2 = titleInput == null ? void 0 : titleInput.value) == null ? void 0 : _a2.trim()) {
           next.title = titleInput.value.trim();
         }
         const descrEl = document.querySelector('textarea[name="descr"]') || document.querySelector('textarea[name="description"]') || document.getElementById("descr") || document.getElementById("description");
@@ -36105,20 +37093,20 @@ ${rest}` : result.format;
         const imdbFieldValues = rawInputs.filter((input) => /imdb/.test(hintText(input))).map((input) => String(input.value || "").trim()).filter(Boolean);
         const doubanFieldValues = rawInputs.filter((input) => /douban/.test(hintText(input))).map((input) => String(input.value || "").trim()).filter(Boolean);
         const imdbIdFromFreeText = values.map((v2) => {
-          var _a2;
-          return ((_a2 = String(v2 || "").match(/tt\d{5,13}/i)) == null ? void 0 : _a2[0]) || "";
+          var _a3;
+          return ((_a3 = String(v2 || "").match(/tt\d{5,13}/i)) == null ? void 0 : _a3[0]) || "";
         }).find(Boolean) || "";
         const doubanIdFromFreeText = values.map((v2) => {
-          var _a2;
-          return ((_a2 = String(v2 || "").match(/(?:douban\.com\/subject\/|subject\/)(\d{5,})/i)) == null ? void 0 : _a2[1]) || "";
+          var _a3;
+          return ((_a3 = String(v2 || "").match(/(?:douban\.com\/subject\/|subject\/)(\d{5,})/i)) == null ? void 0 : _a3[1]) || "";
         }).find(Boolean) || "";
         const imdbUrlFromFreeText = values.map((v2) => {
-          var _a2;
-          return ((_a2 = String(v2 || "").match(/https?:\/\/(?:www\.)?imdb\.com\/title\/tt\d{5,13}\/?/i)) == null ? void 0 : _a2[0]) || "";
+          var _a3;
+          return ((_a3 = String(v2 || "").match(/https?:\/\/(?:www\.)?imdb\.com\/title\/tt\d{5,13}\/?/i)) == null ? void 0 : _a3[0]) || "";
         }).find(Boolean) || "";
         const doubanUrlFromFreeText = values.map((v2) => {
-          var _a2;
-          return ((_a2 = String(v2 || "").match(/https?:\/\/(?:movie\.)?douban\.com\/subject\/\d+\/?/i)) == null ? void 0 : _a2[0]) || "";
+          var _a3;
+          return ((_a3 = String(v2 || "").match(/https?:\/\/(?:movie\.)?douban\.com\/subject\/\d+\/?/i)) == null ? void 0 : _a3[0]) || "";
         }).find(Boolean) || "";
         const imdbId = imdbFieldValues.map((v2) => extractImdbId(v2)).find(Boolean) || imdbIdFromFreeText;
         const doubanId = doubanFieldValues.map((v2) => extractDoubanId(v2)).find(Boolean) || doubanIdFromFreeText;
@@ -36156,34 +37144,51 @@ ${rest}` : result.format;
               createdAt: Date.now(),
               title: (meta == null ? void 0 : meta.title) || ""
             };
-            GMAdapter.setValue(this.KEY, JSON.stringify(pending)).catch(() => {
-            });
+            this.savePending(pending);
           },
           true
         );
       }
+      // Kept per tab: several favorites can be published at once, and browsing in another tab must not trigger it.
+      static savePending(pending) {
+        try {
+          if (pending)
+            sessionStorage.setItem(this.KEY, JSON.stringify(pending));
+          else
+            sessionStorage.removeItem(this.KEY);
+        } catch {
+        }
+      }
       static async tryAutoDownload(adapter, isUploadLikePage) {
+        var _a2;
         const settings = await SettingsService.load();
         const text = getUiText(settings.uiLanguage);
         if (!settings.autoDownloadAfterUpload)
           return;
-        if (isUploadLikePage)
+        if (isUploadLikePage && !/Upload successful! The torrent has been added/i.test(((_a2 = document.body) == null ? void 0 : _a2.textContent) || "")) {
+          if (!["AvistaZ", "CinemaZ", "PrivateHD"].includes(adapter.siteName) || this.findLikelyUploadForm())
+            this.savePending(null);
           return;
-        const raw = await GMAdapter.getValue(this.KEY, null);
+        }
+        let raw = null;
+        try {
+          raw = sessionStorage.getItem(this.KEY);
+        } catch {
+        }
         if (!raw)
           return;
         let pending = null;
         try {
           pending = JSON.parse(raw);
         } catch {
-          await GMAdapter.deleteValue(this.KEY);
+          this.savePending(null);
           return;
         }
         if (!pending || pending.siteName !== adapter.siteName)
           return;
         const now = Date.now();
         if (!pending.createdAt || now - pending.createdAt > this.TTL_MS) {
-          await GMAdapter.deleteValue(this.KEY);
+          this.savePending(null);
           return;
         }
         if (pending.host && pending.host !== window.location.host) {
@@ -36191,7 +37196,7 @@ ${rest}` : result.format;
         }
         const tries = Number(pending.tries || 0);
         if (tries >= this.MAX_TRIES) {
-          await GMAdapter.deleteValue(this.KEY);
+          this.savePending(null);
           return;
         }
         const last = Number(pending.lastTriedAt || 0);
@@ -36201,21 +37206,21 @@ ${rest}` : result.format;
         if (!downloadUrl) {
           pending.tries = tries + 1;
           pending.lastTriedAt = now;
-          await GMAdapter.setValue(this.KEY, JSON.stringify(pending));
+          this.savePending(pending);
           return;
         }
         pending.lastTriedAt = now;
-        await GMAdapter.setValue(this.KEY, JSON.stringify(pending));
+        this.savePending(pending);
         const safe = TorrentService.normalizeTorrentName(pending.title || document.title || adapter.siteName) || "autofeed";
         const filename = safe.endsWith(".torrent") ? safe : `${safe}.torrent`;
         try {
           await this.downloadTorrent(downloadUrl, filename);
-          await GMAdapter.deleteValue(this.KEY);
+          this.savePending(null);
           this.toast(text("已自动下载种子", "Torrent file downloaded"), "ok");
         } catch (e2) {
           pending.tries = tries + 1;
           pending.lastTriedAt = now;
-          await GMAdapter.setValue(this.KEY, JSON.stringify(pending));
+          this.savePending(pending);
           this.toast(text("自动下载失败（稍后可刷新重试）", "Torrent download failed. Refresh the page to try again."), "err");
         }
       }
@@ -36229,41 +37234,8 @@ ${rest}` : result.format;
         return forms.find((f2) => hasFile(f2) && uploadish(f2)) || forms.find((f2) => hasFile(f2)) || null;
       }
       static findTorrentDownloadUrl() {
-        const anchors = Array.from(document.querySelectorAll("a[href]"));
-        const candidates = anchors.map((a2) => {
-          const href = a2.getAttribute("href") || "";
-          if (!href)
-            return null;
-          const text = (a2.textContent || "").trim();
-          const cls = (a2.getAttribute("class") || "").toLowerCase();
-          let score = 0;
-          if (/download\.php/i.test(href))
-            score += 4;
-          if (/download\.php\?.*id=\d+/i.test(href))
-            score += 5;
-          if (/torrents\/download/i.test(href))
-            score += 6;
-          if (/\/download\/\d+/i.test(href))
-            score += 3;
-          if (/\.torrent(\?|$)/i.test(href))
-            score += 4;
-          if (/download|下载|种子/i.test(text))
-            score += 2;
-          if (cls.includes("download"))
-            score += 1;
-          if (a2.download)
-            score += 1;
-          return { a: a2, href, score };
-        }).filter(Boolean);
-        if (!candidates.length)
-          return null;
-        candidates.sort((x2, y2) => y2.score - x2.score);
-        const best = candidates[0];
-        try {
-          return new URL(best.href, window.location.href).href;
-        } catch {
-          return best.href;
-        }
+        const links = Array.from(document.querySelectorAll("a[href]")).map((a2) => ({ href: a2.getAttribute("href") || "", text: (a2.textContent || "").trim() }));
+        return pickPublishedDownloadLink(links, window.location.href);
       }
       static async downloadTorrent(url, filename) {
         if (typeof globalThis.GM_download === "function") {
@@ -36402,12 +37374,12 @@ ${rest}` : result.format;
     };
     const normalizeMovieKey = (value) => String(value || "").toLowerCase().replace(/&amp;/g, "&").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
     const extractYear = (meta) => {
-      var _a;
+      var _a2;
       const text = `${meta.title || ""} ${meta.subtitle || ""} ${meta.smallDescr || ""} ${meta.description || ""}`;
-      return ((_a = text.match(/\b(19\d{2}|20\d{2})\b/)) == null ? void 0 : _a[1]) || "";
+      return ((_a2 = text.match(/\b(19\d{2}|20\d{2})\b/)) == null ? void 0 : _a2[1]) || "";
     };
     const extractGroupIdFromHtml = (html, siteName, meta) => {
-      var _a, _b, _c, _d, _e, _f;
+      var _a2, _b, _c, _d, _e, _f;
       if (!html)
         return "";
       try {
@@ -36422,7 +37394,7 @@ ${rest}` : result.format;
           ));
           for (const candidate of candidates) {
             const link = candidate.querySelector('a[href*="torrents.php?id="], a[href*="?id="]');
-            const id = ((_b = (_a = link == null ? void 0 : link.href) == null ? void 0 : _a.match(/[?&]id=(\d+)/i)) == null ? void 0 : _b[1]) || "";
+            const id = ((_b = (_a2 = link == null ? void 0 : link.href) == null ? void 0 : _a2.match(/[?&]id=(\d+)/i)) == null ? void 0 : _b[1]) || "";
             if (!id)
               continue;
             const blob = `${candidate.textContent || ""} ${candidate.innerHTML || ""}`;
@@ -36443,14 +37415,14 @@ ${rest}` : result.format;
       return ((_e = html.match(/torrents\.php\?id=(\d+)/i)) == null ? void 0 : _e[1]) || ((_f = html.match(/[?&]id=(\d+)/i)) == null ? void 0 : _f[1]) || "";
     };
     const resolveGazelleMovieUploadUrl = async (site, meta, options) => {
-      var _a;
+      var _a2;
       const base = resolveBaseUrl(site, options);
       const baseUpload = joinUrl(base, "upload.php");
       const searchUrl = buildSearchUrl(site, meta, options);
       try {
         const res = await GMAdapter.xmlHttpRequest({ method: "GET", url: searchUrl, timeout: 12e3 });
         const finalUrl = String((res == null ? void 0 : res.finalUrl) || (res == null ? void 0 : res.responseURL) || "");
-        const finalGroupId = ((_a = finalUrl.match(/[?&]id=(\d+)/i)) == null ? void 0 : _a[1]) || "";
+        const finalGroupId = ((_a2 = finalUrl.match(/[?&]id=(\d+)/i)) == null ? void 0 : _a2[1]) || "";
         const htmlGroupId = extractGroupIdFromHtml(String((res == null ? void 0 : res.responseText) || ""), site.name, meta);
         const groupId = finalGroupId || htmlGroupId;
         return groupId ? `${baseUpload}?groupid=${encodeURIComponent(groupId)}` : baseUpload;
@@ -36606,10 +37578,10 @@ ${rest}` : result.format;
         const toolbox = makeTool(t2.toolbox);
         toolbox.css({ background: "#8e44ad", borderColor: "rgba(0,0,0,0.18)" });
         toolbox.on("click", (e2) => {
-          var _a;
+          var _a2;
           e2.preventDefault();
           try {
-            (_a = e2.stopImmediatePropagation) == null ? void 0 : _a.call(e2);
+            (_a2 = e2.stopImmediatePropagation) == null ? void 0 : _a2.call(e2);
           } catch {
           }
           e2.stopPropagation();
@@ -36722,10 +37694,10 @@ ${rest}` : result.format;
         return tags ? tags.map((s2) => s2.trim()).filter(Boolean) : [];
       }
       static extractImgUrlsFromTags(tags) {
-        var _a, _b;
+        var _a2, _b;
         const urls = [];
         for (const tag of tags) {
-          const imgbb = (_a = tag.match(/\[url=(https:\/\/i\.ibb\.co\/.*?\.(png|jpg|jpeg|webp|gif))\]/i)) == null ? void 0 : _a[1];
+          const imgbb = (_a2 = tag.match(/\[url=(https:\/\/i\.ibb\.co\/.*?\.(png|jpg|jpeg|webp|gif))\]/i)) == null ? void 0 : _a2[1];
           if (imgbb) {
             urls.push(imgbb);
             continue;
@@ -36737,11 +37709,11 @@ ${rest}` : result.format;
         return urls.filter(Boolean);
       }
       static guessGalleryName(meta, fallback) {
-        var _a, _b, _c;
+        var _a2, _b, _c;
         const descr = fallback || "";
         try {
           if (descr.match(/Disc Title:/i))
-            return (((_a = descr.match(/Disc Title:(.*)/i)) == null ? void 0 : _a[1]) || "").trim();
+            return (((_a2 = descr.match(/Disc Title:(.*)/i)) == null ? void 0 : _a2[1]) || "").trim();
           if (descr.match(/Complete name.*?:/i))
             return (((_b = descr.match(/Complete name.*?:(.*)/i)) == null ? void 0 : _b[1]) || "").trim();
           if (descr.match(/RELEASE\.NAME\s*:/i))
@@ -37093,8 +38065,8 @@ ${rest}` : result.format;
           const imgs = originStr.match(/\[img\].*?(jpg|png).*?\[\/img\]/ig) || [];
           let next = originStr;
           imgs.forEach((item) => {
-            var _a;
-            const imgUrl = ((_a = item.match(/http.*?(png|jpg)/i)) == null ? void 0 : _a[0]) || "";
+            var _a2;
+            const imgUrl = ((_a2 = item.match(/http.*?(png|jpg)/i)) == null ? void 0 : _a2[0]) || "";
             if (imgUrl && imgUrl.match(/ptpimg/i)) {
               const newImgs = `[url=${imgUrl}]${item.replace("[img]", "[img=350x350]")}[/url]`;
               next = next.replace(item, newImgs);
@@ -37296,10 +38268,10 @@ ${rest}` : result.format;
         `);
         const btn = $$1(`<button type="button" style="color: #2c3e50; font-weight: 800; border: 1px solid #ddd; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.8); cursor: pointer;">${t2.fetch}</button>`);
         btn.on("click", async (e2) => {
-          var _a;
+          var _a2;
           e2.preventDefault();
           try {
-            (_a = e2.stopImmediatePropagation) == null ? void 0 : _a.call(e2);
+            (_a2 = e2.stopImmediatePropagation) == null ? void 0 : _a2.call(e2);
           } catch {
           }
           e2.stopPropagation();
@@ -37453,6 +38425,23 @@ ${rest}` : result.format;
       }
       return { visible, hidden, domains };
     }
+    function sortBySiteOrder(sites, order) {
+      if (!(order == null ? void 0 : order.length))
+        return sites.slice();
+      const rank = new Map(order.map((name2, i2) => [name2, i2]));
+      const at = (site) => rank.get(site.name) ?? order.length;
+      return sites.slice().sort((a2, b) => at(a2) - at(b));
+    }
+    function moveSite(order, name2, target) {
+      const from = order.indexOf(name2);
+      const to = order.indexOf(target);
+      if (from < 0 || to < 0 || from === to)
+        return order.slice();
+      const next = order.slice();
+      next.splice(from, 1);
+      next.splice(to, 0, name2);
+      return next;
+    }
     function getColSpanForRow(tr) {
       try {
         const tds = Array.from(tr.querySelectorAll("td,th"));
@@ -37567,7 +38556,7 @@ ${rest}` : result.format;
       }
     }
     function findNexusDetailsTableByDownloadLink() {
-      var _a;
+      var _a2;
       try {
         const links = Array.from(document.querySelectorAll('a[href*="download.php"]'));
         let best = null;
@@ -37580,7 +38569,7 @@ ${rest}` : result.format;
           if (!table)
             continue;
           if (!table.querySelector("td.rowhead, td.colhead, td.detailsleft")) {
-            const parent = (_a = table.parentElement) == null ? void 0 : _a.closest("table");
+            const parent = (_a2 = table.parentElement) == null ? void 0 : _a2.closest("table");
             if (parent)
               table = parent;
           }
@@ -37611,7 +38600,7 @@ ${rest}` : result.format;
       }
     }
     function findBestNexusActionRow() {
-      var _a;
+      var _a2;
       try {
         const trs = Array.from(document.querySelectorAll("tr"));
         const hits = trs.filter((tr) => isActionLabelRow(tr)).map((tr) => {
@@ -37624,7 +38613,7 @@ ${rest}` : result.format;
           return { tr, s: s2 };
         }).filter(Boolean);
         hits.sort((a2, b) => b.s - a2.s);
-        return ((_a = hits[0]) == null ? void 0 : _a.tr) || null;
+        return ((_a2 = hits[0]) == null ? void 0 : _a2.tr) || null;
       } catch {
         return null;
       }
@@ -37755,7 +38744,7 @@ ${meta.description || ""}`;
       return Array.from(new Set(warnings.filter(Boolean)));
     }
     function getExclusiveSourceWarnings(meta, lang = "zh") {
-      var _a;
+      var _a2;
       const text = getUiText(lang);
       const warnings = [];
       const source = String(meta.sourceSite || meta.originSite || "").trim();
@@ -37765,7 +38754,7 @@ ${meta.subtitle || ""}
 ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
       const { sanitizedText: blob } = extractSiteSpecificBans(rawBlob);
       const hasDoc = typeof document !== "undefined" && !!document.body;
-      const bodyText = hasDoc ? String(((_a = document.body) == null ? void 0 : _a.innerText) || "") : "";
+      const bodyText = hasDoc ? String(((_a2 = document.body) == null ? void 0 : _a2.innerText) || "") : "";
       const hasExclusiveTagSpan = (pattern) => {
         if (!hasDoc)
           return false;
@@ -37902,7 +38891,7 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
       }
     }
     function findPTPDetailsTable(torrentId) {
-      var _a;
+      var _a2;
       try {
         const tid = (torrentId || "").trim();
         if (!tid)
@@ -37949,7 +38938,7 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
           }
           return { t: t2, s: s2 };
         }).sort((a2, b) => b.s - a2.s);
-        return ((_a = scored[0]) == null ? void 0 : _a.t) || null;
+        return ((_a2 = scored[0]) == null ? void 0 : _a2.t) || null;
       } catch {
         return null;
       }
@@ -37983,12 +38972,12 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
         window.addEventListener("autofeed:settings-updated", onSettingsUpdated);
       }
       const enabledSet = new Set(settings.enabledSites || []);
-      const supported = SiteCatalogService.getSupportedSites().filter(
+      const supported = sortBySiteOrder(SiteCatalogService.getSupportedSites().filter(
         (s2) => {
-          var _a;
-          return enabledSet.has(s2.name) && ((_a = s2.capabilities) == null ? void 0 : _a.target) !== false;
+          var _a2;
+          return enabledSet.has(s2.name) && ((_a2 = s2.capabilities) == null ? void 0 : _a2.target) !== false;
         }
-      );
+      ), settings.siteOrder);
       const sourceSiteName = String(meta.sourceSite || meta.originSite || "").trim();
       const sourceSiteConfig = SiteCatalogService.getAllSites().find((s2) => s2.name === sourceSiteName) || null;
       const { visible, hidden } = filterForwardTargets(
@@ -38011,6 +39000,16 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
           el.href = wantUpload ? upload : search;
         });
       };
+      let torrentDownload = null;
+      const downloadTorrent = (url) => {
+        if (!torrentDownload) {
+          torrentDownload = __vitePreload(() => Promise.resolve().then(() => TorrentService$1)).then(({ TorrentService: TorrentService2 }) => TorrentService2.download(url));
+          torrentDownload.catch(() => {
+            torrentDownload = null;
+          });
+        }
+        return torrentDownload;
+      };
       const createSiteAnchor = (site) => {
         const a2 = document.createElement("a");
         a2.className = "forward_a";
@@ -38022,10 +39021,10 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
         icon.src = iconUrl;
         icon.onerror = () => {
         };
-        const wrap = document.createElement("div");
-        wrap.style.display = "inline-block";
-        wrap.style.marginBottom = "2px";
-        wrap.append(icon, document.createTextNode(site.name));
+        const wrap2 = document.createElement("div");
+        wrap2.style.display = "inline-block";
+        wrap2.style.marginBottom = "2px";
+        wrap2.append(icon, document.createTextNode(site.name));
         const uploadUrl = ForwardLinkService.getUploadUrl(site, {
           chdBaseUrl: settings.chdBaseUrl,
           tlBaseUrl: settings.tlBaseUrl,
@@ -38039,7 +39038,7 @@ ${meta.description || ""}`.replace(/\[.*?\]/g, " ");
         a2.dataset.uploadHref = uploadUrl;
         a2.dataset.searchHref = searchUrl;
         a2.href = uploadUrl;
-        a2.appendChild(wrap);
+        a2.appendChild(wrap2);
         a2.addEventListener("click", (e2) => {
           const isUploadMode = modeState.searchMode === 1;
           if (!isUploadMode)
@@ -38081,9 +39080,8 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
               });
               const metaToSave = { ...meta };
               if (metaToSave.torrentUrl && !metaToSave.torrentBase64) {
-                const { TorrentService: TorrentService2 } = await __vitePreload(() => Promise.resolve().then(() => TorrentService$1), false ? "__VITE_PRELOAD__" : void 0);
                 try {
-                  const base64 = await withForwardTimeout(TorrentService2.download(metaToSave.torrentUrl), 7e3);
+                  const base64 = await withForwardTimeout(downloadTorrent(metaToSave.torrentUrl), 7e3);
                   metaToSave.torrentBase64 = base64;
                 } catch (err) {
                   console.warn("[Auto-Feed] Torrent predownload timed out; target page will retry.", err);
@@ -38224,6 +39222,21 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           alert(`${text("打开图片处理失败", "Could not open image tools")}: ${String((e2 == null ? void 0 : e2.message) || e2)}`);
         });
       }));
+      const favorites = new Set(settings.favoriteSites || []);
+      const favoriteNames = visible.map((s2) => s2.name).filter((name2) => favorites.has(name2) && name2 !== sourceSiteName);
+      if (favoriteNames.length) {
+        appendTool(mkTool(
+          text("常用站点", "Favorites"),
+          text(
+            `一键打开：${favoriteNames.join(", ")}（需允许本站弹出多个窗口）`,
+            `Open all: ${favoriteNames.join(", ")} (allow pop-ups for this site)`
+          ),
+          () => container.find("a.forward_a").each((_i, a2) => {
+            if (favoriteNames.includes(a2.id))
+              a2.click();
+          })
+        ));
+      }
       appendTool(mkTool(text("脚本设置", "Settings"), text("打开设置弹窗 (Alt+S)", "Open settings (Alt+S)"), () => openSettingsPanel()));
       try {
         if (tools.lastChild && tools.lastChild.nodeType === Node.TEXT_NODE) {
@@ -38684,7 +39697,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
         return `${adapter.siteName}:page`;
       }
       static findInsertPoint(adapter, scopeKey) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+        var _a2, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
         if (adapter.siteName === "MTeam") {
           const tbody = document.querySelector(".ant-descriptions-view table tbody");
           if (tbody)
@@ -38695,7 +39708,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           if (!details)
             return null;
           const existing = document.getElementById("HDB");
-          if ((_a = existing == null ? void 0 : existing.tBodies) == null ? void 0 : _a[0]) {
+          if ((_a2 = existing == null ? void 0 : existing.tBodies) == null ? void 0 : _a2[0]) {
             let leftClass2 = "";
             try {
               const hostTable = details;
@@ -38734,11 +39747,11 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           if (detailsTable) {
             const rows = Array.from(detailsTable.querySelectorAll("tr"));
             const anchor = rows.find((tr) => {
-              var _a2;
-              return /^(Tools?|Actions?)\s*:?$/i.test((((_a2 = tr.querySelector("td,th")) == null ? void 0 : _a2.textContent) || "").trim());
+              var _a3;
+              return /^(Tools?|Actions?)\s*:?$/i.test((((_a3 = tr.querySelector("td,th")) == null ? void 0 : _a3.textContent) || "").trim());
             }) || rows.find((tr) => /download\.php|bookmark|thanks|report/i.test(tr.innerHTML || "")) || rows.find((tr) => {
-              var _a2;
-              return /^(Torrent|Info Hash|Category)\s*:?$/i.test((((_a2 = tr.querySelector("td,th")) == null ? void 0 : _a2.textContent) || "").trim());
+              var _a3;
+              return /^(Torrent|Info Hash|Category)\s*:?$/i.test((((_a3 = tr.querySelector("td,th")) == null ? void 0 : _a3.textContent) || "").trim());
             }) || null;
             if (anchor)
               return { kind: "after-tr", afterTr: anchor, colSpan: getColSpanForRow(anchor) };
@@ -39043,8 +40056,8 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           if (table) {
             const rows = Array.from(table.querySelectorAll("tr"));
             const addedRow = rows.find((tr) => {
-              var _a2;
-              return (((_a2 = tr.querySelector("td")) == null ? void 0 : _a2.textContent) || "").trim() === "Added";
+              var _a3;
+              return (((_a3 = tr.querySelector("td")) == null ? void 0 : _a3.textContent) || "").trim() === "Added";
             }) || rows[0];
             if (addedRow)
               return { kind: "after-tr", afterTr: addedRow, colSpan: getColSpanForRow(addedRow) };
@@ -39079,11 +40092,11 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           if (detailsTable) {
             const rows = Array.from(detailsTable.querySelectorAll("tr"));
             const anchor = rows.find((tr) => {
-              var _a2;
-              return /^Download$/i.test((((_a2 = tr.querySelector("td,th")) == null ? void 0 : _a2.textContent) || "").trim());
+              var _a3;
+              return /^Download$/i.test((((_a3 = tr.querySelector("td,th")) == null ? void 0 : _a3.textContent) || "").trim());
             }) || rows.find((tr) => {
-              var _a2;
-              return /^Title$/i.test((((_a2 = tr.querySelector("td,th")) == null ? void 0 : _a2.textContent) || "").trim());
+              var _a3;
+              return /^Title$/i.test((((_a3 = tr.querySelector("td,th")) == null ? void 0 : _a3.textContent) || "").trim());
             }) || rows[0];
             if (anchor)
               return { kind: "after-tr", afterTr: anchor, colSpan: getColSpanForRow(anchor) };
@@ -39103,14 +40116,14 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           if (table) {
             const rows = Array.from(table.querySelectorAll("tr"));
             const anchor = rows.find((tr) => {
-              var _a2;
-              return /^Tools:?$/i.test((((_a2 = tr.querySelector("td,th")) == null ? void 0 : _a2.textContent) || "").trim());
+              var _a3;
+              return /^Tools:?$/i.test((((_a3 = tr.querySelector("td,th")) == null ? void 0 : _a3.textContent) || "").trim());
             }) || rows.find((tr) => {
-              var _a2;
-              return /^Info Hash:?$/i.test((((_a2 = tr.querySelector("td,th")) == null ? void 0 : _a2.textContent) || "").trim());
+              var _a3;
+              return /^Info Hash:?$/i.test((((_a3 = tr.querySelector("td,th")) == null ? void 0 : _a3.textContent) || "").trim());
             }) || rows.find((tr) => {
-              var _a2;
-              return /^Torrent:?$/i.test((((_a2 = tr.querySelector("td,th")) == null ? void 0 : _a2.textContent) || "").trim());
+              var _a3;
+              return /^Torrent:?$/i.test((((_a3 = tr.querySelector("td,th")) == null ? void 0 : _a3.textContent) || "").trim());
             }) || rows[0];
             if (anchor)
               return { kind: "after-tr", afterTr: anchor, colSpan: getColSpanForRow(anchor) };
@@ -39445,7 +40458,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           meta = await adapter.parse();
           const { normalizeMeta: normalizeMeta2 } = await __vitePreload(() => Promise.resolve().then(() => normalize), false ? "__VITE_PRELOAD__" : void 0);
           meta = this.cleanMeta(meta);
-          meta = normalizeMeta2(meta, adapter.siteName);
+          meta = normalizeMeta2(meta, adapter.siteName, "source");
           if (meta.imdbId && !meta.doubanId) {
             try {
               const { DoubanService: DoubanService2 } = await __vitePreload(() => Promise.resolve().then(() => DoubanService$1), false ? "__VITE_PRELOAD__" : void 0);
@@ -39579,14 +40592,13 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
           /Transferred by.*?/gi,
           /Uploaded by.*?/gi,
           /Reposted from.*?/gi,
-          /\[quote\].*?Internal.*?\[\/quote\]/gis,
           /This torrent was uploaded by.*/gi,
           /Originally uploaded by.*/gi
         ];
         footprints.forEach((regex) => {
           desc = desc.replace(regex, "");
         });
-        desc = desc.replace(/\[quote\]Thanks to.*?\[\/quote\]/gis, "");
+        desc = desc.replace(/\[quote\]((?:(?!\[\/?quote)[\s\S]){0,300}?)\[\/quote\]/gi, (block, body) => /Internal|^\s*Thanks to/i.test(body) && !/Format\s*:|Codec|DISC INFO/i.test(body) ? "" : block);
         desc = desc.replace(/\[quote\]\s*\[\/quote\]/g, "");
         desc = desc.replace(/\n\s*\n\s*\n/g, "\n\n");
         return {
@@ -40327,8 +41339,389 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
     function D(n2, t2) {
       return "function" == typeof t2 ? t2(n2) : t2;
     }
+    const BACKUP_APP = "auto-feed";
+    const STORAGE_KEY = "auto_feed_settings";
+    const isRecord = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
+    const isStringList = (v2) => Array.isArray(v2) && v2.every((x2) => typeof x2 === "string");
+    function serializeSettingsBackup(settings, version2, now = /* @__PURE__ */ new Date()) {
+      return JSON.stringify({ app: BACKUP_APP, version: version2, exportedAt: now.toISOString(), settings }, null, 2);
+    }
+    function settingsBackupFilename(now = /* @__PURE__ */ new Date()) {
+      const pad = (n2) => String(n2).padStart(2, "0");
+      return `auto-feed-settings-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
+    }
+    function findSettings(value, depth = 0) {
+      if (depth > 5)
+        return null;
+      if (typeof value === "string") {
+        try {
+          return findSettings(JSON.parse(value), depth + 1);
+        } catch {
+          return null;
+        }
+      }
+      if (!isRecord(value))
+        return null;
+      if (STORAGE_KEY in value)
+        return findSettings(value[STORAGE_KEY], depth + 1);
+      if (isRecord(value.data) && STORAGE_KEY in value.data)
+        return findSettings(value.data, depth + 1);
+      if (value.app === BACKUP_APP)
+        return isRecord(value.settings) ? value.settings : null;
+      return "enabledSites" in value || "quickSearchList" in value ? value : null;
+    }
+    function isValidRemoteServer(value) {
+      if (value === null)
+        return true;
+      if (!isRecord(value))
+        return false;
+      return ["qbittorrent", "transmission", "deluge"].every((client) => {
+        if (value[client] === void 0)
+          return true;
+        const servers = value[client];
+        return isRecord(servers) && Object.values(servers).every(
+          (s2) => isRecord(s2) && typeof s2.url === "string" && /^https?:\/\//i.test(s2.url) && (s2.path === void 0 || isRecord(s2.path))
+        );
+      });
+    }
+    function isValidOption(key, value) {
+      if (key === "remoteServer")
+        return isValidRemoteServer(value);
+      if (key === "showSearchOnList")
+        return isRecord(value);
+      if (key === "uiLanguage")
+        return value === "zh" || value === "en";
+      if (key === "chdBaseUrl" || key === "tlBaseUrl")
+        return typeof value === "string" && /^https:\/\//i.test(value);
+      const sample = DEFAULT_SETTINGS[key];
+      if (Array.isArray(sample))
+        return isStringList(value);
+      if (typeof sample === "number")
+        return typeof value === "number" && Number.isFinite(value);
+      return typeof value === typeof sample;
+    }
+    function applySettingsBackup(text, current) {
+      const found = findSettings(text);
+      if (!found)
+        return null;
+      const next = { ...current };
+      let applied = 0;
+      let skippedLines = 0;
+      Object.keys(DEFAULT_SETTINGS).forEach((key) => {
+        if (key === "schemaVersion" || !(key in found) || !isValidOption(key, found[key]))
+          return;
+        let value = found[key];
+        if (key === "quickSearchList" || key === "quickSearchPresets") {
+          const lines = value;
+          const safe = lines.filter((line) => !line.trim() || isSafeQuickSearchLine(line));
+          skippedLines += lines.length - safe.length;
+          value = safe;
+        }
+        next[key] = value;
+        applied += 1;
+      });
+      if (!applied)
+        return null;
+      const version2 = typeof found.schemaVersion === "number" ? found.schemaVersion : 1;
+      next.schemaVersion = isStringList(found.enabledSites) ? version2 : Math.max(2, version2);
+      return { settings: next, skippedLines };
+    }
+    const SITE_ALIASES = { avz: "AvistaZ", CNZ: "CinemaZ", PHD: "PrivateHD", pterclub: "PTer" };
+    const LEGACY_DEFAULT_COMMON_SITES = ["TTG", "CMCT", "HUDBT", "PTer"];
+    const LEGACY_XTHOR = '<a href="https://xthor.tk/browse.php?sch={search_name}" target="_blank">xTHOR</a>';
+    const TL_BASE_URLS = {
+      "0": "https://www.torrentleech.org/",
+      "2": "https://www.torrentleech.cc/"
+    };
+    const sameSet = (a2, b) => a2.length === b.length && a2.every((x2) => b.includes(x2));
+    const isLegacyDefaultQuickSearch = (lines) => {
+      const base = LEGACY_DEFAULT_SEARCH_TEMPLATES;
+      const tik = base.findIndex((l2) => l2.endsWith(">Tik</a>"));
+      const withXthor = [...base.slice(0, tik), LEGACY_XTHOR, ...base.slice(tik)];
+      const noUhd = (list) => list.filter((l2) => !l2.endsWith(">UHD</a>"));
+      return [base, noUhd(base), withXthor, noUhd(withXthor)].some((list) => list.join("\n") === lines.join("\n"));
+    };
+    function readLegacySettingsForm(root) {
+      var _a2, _b, _c, _d;
+      const inputs = (selector) => Array.from(root.querySelectorAll(selector));
+      const form = {
+        sites: inputs("#sortable input.support_site").map((el) => ({ name: el.name, enabled: el.checked })),
+        commonSites: inputs(".container input[title]").map((el) => ({ name: el.title, enabled: el.checked })),
+        chdUrl: ((_c = (_b = (_a2 = inputs("#sortable input.support_site").find((el) => el.name === "CHDBits")) == null ? void 0 : _a2.parentElement) == null ? void 0 : _b.querySelector("a")) == null ? void 0 : _c.href) || "",
+        checks: {},
+        listSearch: {},
+        radios: {},
+        texts: {},
+        quickSearch: (((_d = root.querySelector('textarea[name="set_jump_href"]')) == null ? void 0 : _d.value) || "").split("\n").map((l2) => l2.trim()).filter(Boolean)
+      };
+      inputs('input[type="checkbox"][name]:not(.support_site)').forEach((el) => {
+        form.checks[el.name] = el.checked;
+      });
+      inputs('input[type="checkbox"][show]').forEach((el) => {
+        form.listSearch[el.getAttribute("show") || ""] = el.checked;
+      });
+      inputs('input[type="radio"]:checked').forEach((el) => {
+        form.radios[el.name] = el.value;
+      });
+      inputs('input[type="text"][name]').forEach((el) => {
+        form.texts[el.name] = el.value.trim();
+      });
+      return form;
+    }
+    function planLegacyImport(form, current) {
+      const patch = {};
+      const targets = new Set(
+        SiteCatalogService.getSupportedSites().filter((s2) => {
+          var _a2;
+          return ((_a2 = s2.capabilities) == null ? void 0 : _a2.target) !== false;
+        }).map((s2) => s2.name)
+      );
+      const toNew = (name2) => SITE_ALIASES[name2] || name2;
+      const skipped = /* @__PURE__ */ new Set();
+      const mapSites = (names) => names.map(toNew).filter((name2, i2) => {
+        if (targets.has(name2))
+          return true;
+        skipped.add(names[i2]);
+        return false;
+      });
+      if (form.sites.some((s2) => !s2.enabled)) {
+        const known = new Set(form.sites.map((s2) => toNew(s2.name)));
+        const picked = mapSites(form.sites.filter((s2) => s2.enabled).map((s2) => s2.name));
+        const newer = current.enabledSites.filter((name2) => !known.has(name2));
+        patch.enabledSites = Array.from(/* @__PURE__ */ new Set([...picked, ...newer]));
+      }
+      const common = form.commonSites.filter((s2) => s2.enabled).map((s2) => s2.name);
+      const commonDefaults = LEGACY_DEFAULT_COMMON_SITES.filter((name2) => form.commonSites.some((s2) => s2.name === name2));
+      if (form.commonSites.length && !sameSet(common, commonDefaults)) {
+        const favorites = mapSites(common);
+        if (patch.enabledSites) {
+          patch.favoriteSites = favorites.filter((name2) => patch.enabledSites.includes(name2));
+        } else {
+          patch.favoriteSites = favorites;
+          patch.enabledSites = Array.from(/* @__PURE__ */ new Set([...current.enabledSites, ...favorites]));
+        }
+      }
+      const rows = form.sites.map((s2) => s2.name);
+      if (rows.join() !== rows.slice().sort().join()) {
+        patch.siteOrder = Array.from(new Set(rows.map(toNew))).filter((name2) => targets.has(name2));
+      }
+      const list = { ...current.showSearchOnList };
+      ["PTP", "HDB", "HDT"].forEach((k2) => {
+        if (k2 in form.listSearch)
+          list[k2] = form.listSearch[k2];
+      });
+      if (Object.keys(form.listSearch).length)
+        patch.showSearchOnList = list;
+      const check = (name2, key2) => {
+        if (name2 in form.checks)
+          patch[key2] = form.checks[name2];
+      };
+      check("ptp_show_douban", "ptpShowDouban");
+      check("ptp_show_group_name", "ptpShowGroupName");
+      check("hdb_show_douban", "hdbShowDouban");
+      check("hdb_hide_douban", "hdbHideDouban");
+      check("douban_jump", "showQuickSearchOnDouban");
+      check("imdb_jump", "showQuickSearchOnImdb");
+      check("anonymous", "defaultAnonymous");
+      if (form.checks.chd_use_backup_url) {
+        patch.chdBaseUrl = /^https:\/\/[a-z]{2,3}\.chddiy\.xyz\/$/.test(form.chdUrl) ? form.chdUrl : "https://chddiy.xyz/";
+      }
+      const { name_location: location, imdb2db, ptgen, tldomain } = form.radios;
+      if (location === "0" || location === "1")
+        patch.ptpNameLocation = Number(location);
+      if (imdb2db === "0" || imdb2db === "1")
+        patch.imdbToDoubanMethod = Number(imdb2db);
+      const skippedOptions = [];
+      if (ptgen === "1" || ptgen === "3")
+        patch.ptgenApi = Number(ptgen);
+      else if (ptgen === "0")
+        skippedOptions.push(["PTGen 来源「豆影」", "PTGen source 豆影"]);
+      if (TL_BASE_URLS[tldomain])
+        patch.tlBaseUrl = TL_BASE_URLS[tldomain];
+      else if (tldomain)
+        skippedOptions.push(["TorrentLeech 域名", "TorrentLeech domain"]);
+      const keyValue = (name2) => form.texts[name2] === "undefined" ? "" : form.texts[name2] || "";
+      const key = (name2, target) => {
+        const value = keyValue(name2);
+        if (value && value !== FALLBACK_TMDB_API_KEY)
+          patch[target] = value;
+      };
+      key("tmdb_key", "tmdbApiKey");
+      key("ptp_img_key", "ptpImgApiKey");
+      key("freeimage_key", "freeimageApiKey");
+      key("imgbb_key", "imgbbApiKey");
+      if (form.checks.nhd_use_v6_url)
+        skippedOptions.push(["NexusHD IPv6 网址", "NexusHD IPv6 address"]);
+      if (keyValue("douban_key"))
+        skippedOptions.push(["豆影 Key", "豆影 key"]);
+      if (keyValue("tl_rss_key"))
+        skippedOptions.push(["TorrentLeech rsskey", "TorrentLeech rsskey"]);
+      if (keyValue("gifyu_key"))
+        skippedOptions.push(["Gifyu Key", "Gifyu key"]);
+      const lines = form.quickSearch.filter(isSafeQuickSearchLine);
+      if (lines.length && !isLegacyDefaultQuickSearch(lines)) {
+        patch.quickSearchList = migrateDeadQuickSearchTemplates(lines);
+      }
+      return { patch, skippedSites: Array.from(skipped), skippedOptions };
+    }
+    const sameValue = (a2, b) => JSON.stringify(a2) === JSON.stringify(b);
+    function diffSettings(before, after) {
+      return Object.keys(after).filter((key) => !sameValue(before[key], after[key])).map((key) => ({ key, before: before[key], after: after[key] }));
+    }
+    function undoImport(current, changes) {
+      const restored = changes.filter((c2) => sameValue(current[c2.key], c2.after)).map((c2) => [c2.key, c2.before]);
+      const next = { ...current, ...Object.fromEntries(restored) };
+      const kept = next.favoriteSites.filter((name2) => current.enabledSites.includes(name2));
+      return { ...next, enabledSites: Array.from(/* @__PURE__ */ new Set([...next.enabledSites, ...kept])) };
+    }
+    const OPTION_LABELS = {
+      enabledSites: ["启用站点", "Enabled sites"],
+      favoriteSites: ["常用站点", "Favorite sites"],
+      siteOrder: ["站点排序", "Site order"],
+      quickSearchList: ["快速搜索", "Quick search"],
+      showSearchOnList: ["列表页快速搜索", "List page quick search"],
+      ptpShowDouban: ["PTP 豆瓣信息", "PTP Douban info"],
+      ptpShowGroupName: ["PTP 组名", "PTP group name"],
+      ptpNameLocation: ["PTP 组名位置", "PTP group name position"],
+      hdbShowDouban: ["HDB 豆瓣信息", "HDB Douban info"],
+      hdbHideDouban: ["HDB 折叠豆瓣信息", "HDB collapsed Douban info"],
+      showQuickSearchOnDouban: ["豆瓣快速搜索", "Douban quick search"],
+      showQuickSearchOnImdb: ["IMDb 快速搜索", "IMDb quick search"],
+      defaultAnonymous: ["默认匿名", "Anonymous by default"],
+      chdBaseUrl: ["CHD 域名", "CHD domain"],
+      tlBaseUrl: ["TorrentLeech 域名", "TorrentLeech domain"],
+      imdbToDoubanMethod: ["IMDb→豆瓣方式", "IMDb to Douban method"],
+      ptgenApi: ["PTGen 来源", "PTGen source"],
+      tmdbApiKey: ["TMDB Key", "TMDB key"],
+      ptpImgApiKey: ["PTPImg Key", "PTPImg key"],
+      freeimageApiKey: ["Freeimage Key", "Freeimage key"],
+      imgbbApiKey: ["ImgBB Key", "ImgBB key"],
+      doubanCookie: ["豆瓣 Cookie", "Douban cookie"],
+      remoteServer: ["下载器", "Download clients"],
+      quickSearchPresets: ["快速搜索预设", "Quick search presets"],
+      autoDownloadAfterUpload: ["转载后自动下载种子", "Download .torrent after upload"],
+      filterForwardTargetsByType: ["按站点内容类型过滤", "Smart target filtering by type"],
+      enableRemoteSidebar: ["侧边栏", "Sidebar"],
+      remoteSkipCheckingDefault: ["默认跳过校验", "Skip file verification by default"],
+      remoteAskSkipConfirm: ["推送前询问确认", "Choose verification mode before sending"],
+      remoteSidebarOpacity: ["侧边栏透明度", "Sidebar opacity"],
+      settingsPanelOpacity: ["设置弹窗透明度", "Settings opacity"],
+      popupOpacity: ["弹窗透明度", "Popup opacity"],
+      maskOpacity: ["遮罩透明度", "Backdrop opacity"],
+      toastOpacity: ["提示透明度", "Toast opacity"],
+      uiLanguage: ["界面语言", "Language"]
+    };
+    function describeChanges(changes, text) {
+      return changes.map(({ key, after }) => {
+        const label = text(...OPTION_LABELS[key] || [key, key]);
+        if (key === "siteOrder")
+          return label;
+        if (Array.isArray(after))
+          return `${label}: ${after.length}`;
+        if (typeof after === "boolean")
+          return `${label}: ${after ? text("开", "on") : text("关", "off")}`;
+        if (key === "chdBaseUrl" || key === "tlBaseUrl")
+          return `${label}: ${String(after)}`;
+        return label;
+      });
+    }
+    class LegacySettingsImportService {
+      static isLegacySettingsUrl(url) {
+        return /^https:\/\/[^/]+\/usercp\.php\?action=personal#(?:setting|ptgen|mediainfo|dealimg|signin)/.test(url);
+      }
+      static tryInject() {
+        if (!this.isLegacySettingsUrl(window.location.href))
+          return;
+        let tries = 0;
+        const timer = window.setInterval(() => {
+          const setting = document.getElementById("setting");
+          if (setting == null ? void 0 : setting.querySelector("#save_setting")) {
+            window.clearInterval(timer);
+            void this.inject(setting);
+          } else if (++tries >= 60) {
+            window.clearInterval(timer);
+          }
+        }, 500);
+      }
+      static async inject(setting) {
+        if (document.getElementById(this.BOX_ID))
+          return;
+        const text = getUiText((await SettingsService.load()).uiLanguage);
+        const box = document.createElement("div");
+        box.id = this.BOX_ID;
+        box.style.cssText = "margin:0 0 14px;padding:12px 14px;border:1px solid #16a34a;border-radius:8px;background:#f0fdf4;color:#14532d;font-size:13px;line-height:1.7;text-align:left;";
+        const message = document.createElement("div");
+        message.style.whiteSpace = "pre-line";
+        message.textContent = text(
+          "检测到老版 Auto-Feed 的设置。可以把下面的设置导入新版，会覆盖新版中对应的选项。",
+          "Settings from the original Auto-Feed were found. Importing them replaces the matching options in the new version."
+        );
+        const button = document.createElement("button");
+        button.type = "button";
+        button.style.cssText = "margin-top:8px;padding:6px 14px;border:0;border-radius:6px;background:#16a34a;color:#fff;font-size:13px;cursor:pointer;";
+        const importLabel = text("导入到新版 Auto-Feed", "Import into the new Auto-Feed");
+        button.textContent = importLabel;
+        box.append(message, button);
+        setting.prepend(box);
+        let imported = null;
+        button.addEventListener("click", async (ev) => {
+          if (!ev.isTrusted)
+            return;
+          button.disabled = true;
+          try {
+            if (imported) {
+              await SettingsService.save(undoImport(await SettingsService.load(), imported));
+              imported = null;
+              message.textContent = text("已撤销。导入后又改过的选项保持不变。", "Undone. Options you changed after the import were left alone.");
+              button.textContent = importLabel;
+              return;
+            }
+            const before = await SettingsService.load();
+            const plan = planLegacyImport(readLegacySettingsForm(setting), before);
+            const next = SettingsService.migrate({ ...before, ...plan.patch });
+            const changes = diffSettings(before, next);
+            const skipped = [
+              plan.skippedSites.length ? text(`新版不支持、已跳过的站点：${plan.skippedSites.join("、")}`, `Skipped sites, not supported by the new version: ${plan.skippedSites.join(", ")}`) : "",
+              plan.skippedOptions.length ? text(`没有对应项、未导入的选项：${plan.skippedOptions.map((o2) => o2[0]).join("、")}`, `Options without a counterpart, not imported: ${plan.skippedOptions.map((o2) => o2[1]).join(", ")}`) : ""
+            ].filter(Boolean);
+            if (!changes.length) {
+              message.textContent = [text("没有需要导入的改动。", "Nothing to import."), ...skipped].join("\n");
+              return;
+            }
+            const question = text("把以下设置导入新版 Auto-Feed？", "Import these settings into the new Auto-Feed?");
+            if (!window.confirm(`${question}
+
+${describeChanges(changes, text).join("\n")}`))
+              return;
+            const latest = await SettingsService.load();
+            const result = SettingsService.migrate({
+              ...latest,
+              ...Object.fromEntries(changes.map((c2) => [c2.key, c2.after]))
+            });
+            await SettingsService.save(result);
+            imported = diffSettings(latest, result);
+            message.textContent = [
+              text("导入完成，刷新种子页后生效。", "Imported. Reload torrent pages to apply."),
+              ...skipped,
+              text(
+                "远程下载器不会显示在本页，需要按 Alt+S 到「远程推送」里用「导入 JSON」选择原来的配置文件。",
+                "Remote clients are not shown on this page: press Alt+S, open Remote clients and use Import JSON with your original file."
+              ),
+              text("确认没问题后，请关闭老版脚本，避免两个脚本同时运行。", "Once it looks right, turn off the original script so the two do not run together.")
+            ].join("\n");
+            button.textContent = text("撤销导入", "Undo import");
+          } catch (err) {
+            console.error("[Auto-Feed] Legacy settings import failed:", err);
+            message.textContent = text("导入失败，设置没有改动。", "Import failed. Your settings were not changed.");
+          } finally {
+            button.disabled = false;
+          }
+        });
+      }
+    }
+    __publicField(LegacySettingsImportService, "BOX_ID", "autofeed-legacy-import");
+    const scriptVersion = typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.3";
     const App = () => {
-      var _a;
       const [isOpen, setIsOpen] = d(false);
       const [activeTab, setActiveTab] = d("dashboard");
       const [panelPos, setPanelPos] = d(null);
@@ -40366,6 +41759,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
         quickSearchPresets: [],
         enabledSites: [],
         favoriteSites: [],
+        siteOrder: [],
         showSearchOnList: {
           PTP: true,
           HDB: false,
@@ -40390,6 +41784,9 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
       const [siteSearch, setSiteSearch] = d("");
       const [showEnabledOnly, setShowEnabledOnly] = d(false);
       const [showExperimentalSites, setShowExperimentalSites] = d(false);
+      const [draggingSite, setDraggingSite] = d(null);
+      const siteDragCleanupRef = A(null);
+      const suppressSiteClickRef = A(false);
       const settingsRef = A(settings);
       const saveQueueRef = A(Promise.resolve());
       const saveTimerRef = A(null);
@@ -40434,10 +41831,12 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
         window.addEventListener("autofeed:open-settings", openSettings);
         refreshSettingsFromStorage();
         return () => {
+          var _a2;
           window.removeEventListener("keydown", handleKey);
           window.removeEventListener("autofeed:open-settings", openSettings);
           if (saveTimerRef.current)
             window.clearTimeout(saveTimerRef.current);
+          (_a2 = siteDragCleanupRef.current) == null ? void 0 : _a2.call(siteDragCleanupRef);
         };
       }, []);
       y(() => {
@@ -40562,6 +41961,45 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
         }
         return ok;
       };
+      const exportSettings = () => {
+        const url = URL.createObjectURL(new Blob([serializeSettingsBackup(settingsRef.current, scriptVersion)], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = settingsBackupFilename();
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1e4);
+      };
+      const filePickerRef = A(null);
+      const pickJsonFile = (onPick) => {
+        const input = document.createElement("input");
+        filePickerRef.current = input;
+        input.type = "file";
+        input.accept = ".json,application/json";
+        input.onchange = () => {
+          var _a2;
+          const file = (_a2 = input.files) == null ? void 0 : _a2[0];
+          if (file)
+            onPick(file);
+        };
+        input.click();
+      };
+      const importSettings = async (file) => {
+        const text = i18n[settingsRef.current.uiLanguage || "zh"];
+        const result = applySettingsBackup(await file.text(), settingsRef.current);
+        if (!result)
+          return alert(text.importInvalid);
+        const current = settingsRef.current;
+        const next = SettingsService.migrate(result.settings);
+        const lines = describeChanges(diffSettings(current, next).filter((c2) => c2.key !== "schemaVersion"), getUiText(current.uiLanguage));
+        if (!lines.length)
+          return alert(text.importSame);
+        if (result.skippedLines)
+          lines.push(`(${result.skippedLines} ${text.importSkippedLines})`);
+        if (confirm(`${text.importConfirm}
+
+${lines.join("\n")}`))
+          await persistSettings(next);
+      };
       const setAndPersist = (next) => {
         void persistSettings(next);
       };
@@ -40682,6 +42120,91 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
         patchSettings((cur) => ({ ...cur, enabledSites: Array.from(/* @__PURE__ */ new Set([...cur.enabledSites || [], ...coreNames])) }));
       };
       const clearAllSites = () => patchSettings({ enabledSites: [], favoriteSites: [] });
+      const orderedTargetSites = sortBySiteOrder(targetSites, settings.siteOrder);
+      const startSiteDrag = (e2, name2) => {
+        var _a2;
+        suppressSiteClickRef.current = false;
+        if (e2.button !== 0 || !e2.isPrimary)
+          return;
+        (_a2 = siteDragCleanupRef.current) == null ? void 0 : _a2.call(siteDragCleanupRef);
+        const grid = e2.currentTarget.closest(".af-grid");
+        const scroller = grid == null ? void 0 : grid.closest(".af-content");
+        if (!grid)
+          return;
+        const isMouse = e2.pointerType === "mouse";
+        const start = { x: e2.clientX, y: e2.clientY };
+        const pointer = { ...start };
+        let active = false;
+        let frame = 0;
+        let holdTimer = 0;
+        const tick = () => {
+          var _a3;
+          if (scroller) {
+            const box = scroller.getBoundingClientRect();
+            if (pointer.y < box.top + 36)
+              scroller.scrollTop -= 8;
+            else if (pointer.y > box.bottom - 36)
+              scroller.scrollTop += 8;
+          }
+          const over = (_a3 = Array.from(grid.querySelectorAll("[data-site]")).find((el) => {
+            const b = el.getBoundingClientRect();
+            return pointer.x >= b.left && pointer.x <= b.right && pointer.y >= b.top && pointer.y <= b.bottom;
+          })) == null ? void 0 : _a3.dataset.site;
+          if (over && over !== name2) {
+            patchSettings((cur) => ({
+              ...cur,
+              siteOrder: moveSite(sortBySiteOrder(targetSites, cur.siteOrder).map((s2) => s2.name), name2, over)
+            }));
+          }
+          frame = window.requestAnimationFrame(tick);
+        };
+        const activate = () => {
+          active = true;
+          suppressSiteClickRef.current = true;
+          setDraggingSite(name2);
+          frame = window.requestAnimationFrame(tick);
+        };
+        const finish = () => {
+          window.clearTimeout(holdTimer);
+          window.cancelAnimationFrame(frame);
+          document.removeEventListener("pointermove", onMove, true);
+          document.removeEventListener("pointerup", finish, true);
+          document.removeEventListener("pointercancel", finish, true);
+          document.removeEventListener("touchmove", onTouchMove, true);
+          siteDragCleanupRef.current = null;
+          if (active)
+            setDraggingSite(null);
+        };
+        const onMove = (ev) => {
+          if (ev.pointerId !== e2.pointerId)
+            return;
+          if (isMouse && !(ev.buttons & 1))
+            return finish();
+          pointer.x = ev.clientX;
+          pointer.y = ev.clientY;
+          if (active) {
+            ev.preventDefault();
+            return;
+          }
+          if (Math.hypot(pointer.x - start.x, pointer.y - start.y) < 6)
+            return;
+          if (isMouse)
+            activate();
+          else
+            finish();
+        };
+        const onTouchMove = (ev) => {
+          if (active)
+            ev.preventDefault();
+        };
+        document.addEventListener("pointermove", onMove, true);
+        document.addEventListener("pointerup", finish, true);
+        document.addEventListener("pointercancel", finish, true);
+        document.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+        if (!isMouse)
+          holdTimer = window.setTimeout(activate, 350);
+        siteDragCleanupRef.current = finish;
+      };
       const CheckboxRow = ({ label, checked, onChange, desc }) => /* @__PURE__ */ u$1("label", { className: "af-row", style: { cursor: "pointer" }, children: [
         /* @__PURE__ */ u$1("div", { className: "af-label", children: [
           /* @__PURE__ */ u$1("div", { children: label }),
@@ -40820,7 +42343,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                     ] }),
                     /* @__PURE__ */ u$1("div", { className: "af-row", children: [
                       /* @__PURE__ */ u$1("span", { className: "af-label", children: t2.version }),
-                      /* @__PURE__ */ u$1("span", { style: { color: "var(--af-text-secondary)" }, children: `v${typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.2"}` })
+                      /* @__PURE__ */ u$1("span", { style: { color: "var(--af-text-secondary)" }, children: `v${scriptVersion}` })
                     ] })
                   ] }),
                   /* @__PURE__ */ u$1("div", { className: "af-card", children: [
@@ -40912,6 +42435,16 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                   /* @__PURE__ */ u$1("div", { className: "af-card", style: { padding: "14px 16px", color: "#4b5563", fontSize: "12px", lineHeight: "1.6" }, children: [
                     /* @__PURE__ */ u$1("div", { children: t2.languageHelp }),
                     /* @__PURE__ */ u$1("div", { children: t2.optionalEnhancementsHelp })
+                  ] }),
+                  /* @__PURE__ */ u$1("div", { className: "af-card", children: [
+                    /* @__PURE__ */ u$1("div", { className: "af-card-header", children: t2.backup }),
+                    /* @__PURE__ */ u$1("div", { style: { padding: "12px 16px" }, children: [
+                      /* @__PURE__ */ u$1("div", { style: { display: "flex", gap: "10px", marginBottom: "10px" }, children: [
+                        /* @__PURE__ */ u$1("button", { type: "button", className: "af-btn", onClick: exportSettings, children: t2.exportSettings }),
+                        /* @__PURE__ */ u$1("button", { type: "button", className: "af-btn", onClick: () => pickJsonFile((file) => void importSettings(file)), children: t2.importSettings })
+                      ] }),
+                      /* @__PURE__ */ u$1("div", { style: { color: "#4b5563", fontSize: "12px", lineHeight: "1.7" }, children: t2.backupHelp })
+                    ] })
                   ] }),
                   /* @__PURE__ */ u$1("div", { className: "af-card", children: [
                     /* @__PURE__ */ u$1("div", { className: "af-card-header", children: t2.legacyImport }),
@@ -41060,6 +42593,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                   ] })
                 ] }),
                 activeTab === "sites" && (() => {
+                  var _a2;
                   const q2 = siteSearch.trim().toLowerCase();
                   const enabledSet = new Set(settings.enabledSites || []);
                   const matchFilter = (site) => {
@@ -41070,16 +42604,31 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                     const hay = `${site.name} ${site.description || ""} ${(site.keywords || []).join(" ")}`.toLowerCase();
                     return hay.includes(q2);
                   };
-                  const coreSites = sortSites(targetSites.filter((s2) => !s2.experimental || enabledSet.has(s2.name))).filter(matchFilter);
+                  const coreSites = orderedTargetSites.filter((s2) => !s2.experimental || enabledSet.has(s2.name)).filter(matchFilter);
                   const experimentalSites = sortSites(targetSites.filter((s2) => !!s2.experimental && !enabledSet.has(s2.name))).filter(matchFilter);
                   const expExpanded = showExperimentalSites || !!q2;
-                  const renderTile = (site, keyPrefix = "", isFav = false) => {
+                  const renderTile = (site, keyPrefix = "", isFav = false, sortable = true) => {
                     const checked = isFav ? (settings.favoriteSites || []).includes(site.name) : enabledSet.has(site.name);
                     return /* @__PURE__ */ u$1(
                       "div",
                       {
-                        className: "af-site-tile",
-                        onClick: () => isFav ? toggleFavoriteSite(site.name) : toggleSite(site.name),
+                        className: `af-site-tile${sortable && draggingSite === site.name ? " af-dragging" : ""}`,
+                        "data-site": site.name,
+                        onPointerDown: sortable ? (e2) => startSiteDrag(e2, site.name) : void 0,
+                        onContextMenu: (e2) => {
+                          if (draggingSite)
+                            e2.preventDefault();
+                        },
+                        onClick: () => {
+                          if (suppressSiteClickRef.current) {
+                            suppressSiteClickRef.current = false;
+                            return;
+                          }
+                          if (isFav)
+                            toggleFavoriteSite(site.name);
+                          else
+                            toggleSite(site.name);
+                        },
                         style: { background: checked ? "rgba(0,113,227,0.1)" : void 0 },
                         title: `${site.name}${site.description ? ` (${site.description})` : ""}${site.experimental ? settings.uiLanguage === "zh" ? " [实验性/未完全测试]" : " [Experimental / Untested]" : ""}`,
                         children: [
@@ -41089,6 +42638,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                             getSiteFavicon(site) ? /* @__PURE__ */ u$1(
                               "img",
                               {
+                                draggable: false,
                                 src: getSiteFavicon(site),
                                 onError: (e2) => {
                                   const img = e2.currentTarget;
@@ -41125,6 +42675,11 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                     /* @__PURE__ */ u$1("div", { className: "af-card", children: [
                       /* @__PURE__ */ u$1("div", { className: "af-card-header", children: t2.enabledSites }),
                       /* @__PURE__ */ u$1("div", { style: { padding: "0 10px 10px" }, children: [
+                        /* @__PURE__ */ u$1("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", padding: "6px 6px 0", fontSize: "11px", color: "#6b7280" }, children: [
+                          /* @__PURE__ */ u$1("span", { style: { flex: "1 1 220px" }, children: t2.siteOrderHint }),
+                          /* @__PURE__ */ u$1("button", { className: "af-btn", onClick: () => patchSettings({ siteOrder: sortSites(targetSites).map((s2) => s2.name) }), children: t2.siteOrderByName }),
+                          !!((_a2 = settings.siteOrder) == null ? void 0 : _a2.length) && /* @__PURE__ */ u$1("button", { className: "af-btn", onClick: () => patchSettings({ siteOrder: [] }), children: t2.siteOrderReset })
+                        ] }),
                         /* @__PURE__ */ u$1("div", { className: "af-grid", children: coreSites.map((site) => renderTile(site)) }),
                         sourceOnlySites.length > 0 && /* @__PURE__ */ u$1("div", { style: { marginTop: "8px", fontSize: "11px", color: "#6b7280" }, children: settings.uiLanguage === "zh" ? `仅源站自动生效（无需勾选转发目标）：${sourceOnlySites.map((s2) => s2.name).join(" / ")}` : `Source-only (always active on detail pages): ${sourceOnlySites.map((s2) => s2.name).join(" / ")}` })
                       ] })
@@ -41147,12 +42702,12 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                       ),
                       expExpanded && /* @__PURE__ */ u$1("div", { style: { padding: "0 10px 10px" }, children: [
                         /* @__PURE__ */ u$1("div", { style: { fontSize: "11px", color: "#6b7280", marginBottom: "8px", lineHeight: "1.5" }, children: settings.uiLanguage === "zh" ? "以下站点已按旧版规则完成适配，但暂未逐一实测；勾选后将移入上方已启用列表。如遇字段或下拉项偏差，欢迎在 GitHub / GreasyFork 反馈。" : "Adapted from legacy rules without full live verification. Checked sites appear in the enabled list above; please report any mapping mismatches." }),
-                        /* @__PURE__ */ u$1("div", { className: "af-grid", children: experimentalSites.map((site) => renderTile(site, "exp-")) })
+                        /* @__PURE__ */ u$1("div", { className: "af-grid", children: experimentalSites.map((site) => renderTile(site, "exp-", false, false)) })
                       ] })
                     ] }),
                     /* @__PURE__ */ u$1("div", { className: "af-card", children: [
                       /* @__PURE__ */ u$1("div", { className: "af-card-header", children: t2.favoriteSites }),
-                      /* @__PURE__ */ u$1("div", { style: { padding: "0 10px 10px" }, children: /* @__PURE__ */ u$1("div", { className: "af-grid", children: sortSites(targetSites.filter((s2) => enabledSet.has(s2.name))).map((site) => renderTile(site, "fav-", true)) }) })
+                      /* @__PURE__ */ u$1("div", { style: { padding: "0 10px 10px" }, children: /* @__PURE__ */ u$1("div", { className: "af-grid", children: orderedTargetSites.filter((s2) => enabledSet.has(s2.name)).map((site) => renderTile(site, "fav-", true)) }) })
                     ] })
                   ] });
                 })(),
@@ -41195,35 +42750,14 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                           resetRemoteForm();
                           setRemoteModalOpen(true);
                         }, children: t2.addClient }),
-                        /* @__PURE__ */ u$1("label", { className: "af-btn", children: [
-                          t2.importJson,
-                          /* @__PURE__ */ u$1(
-                            "input",
-                            {
-                              type: "file",
-                              style: { display: "none" },
-                              accept: ".json",
-                              onChange: (e2) => {
-                                var _a2;
-                                const f2 = (_a2 = e2.currentTarget.files) == null ? void 0 : _a2[0];
-                                if (!f2)
-                                  return;
-                                const r2 = new FileReader();
-                                r2.onload = (ev) => {
-                                  var _a3;
-                                  try {
-                                    const json = JSON.parse((_a3 = ev.target) == null ? void 0 : _a3.result);
-                                    setAndPersist({ ...settingsRef.current, remoteServer: json });
-                                    alert("Config loaded");
-                                  } catch {
-                                    alert("Invalid JSON");
-                                  }
-                                };
-                                r2.readAsText(f2);
-                              }
-                            }
-                          )
-                        ] })
+                        /* @__PURE__ */ u$1("button", { type: "button", className: "af-btn", onClick: () => pickJsonFile(async (file) => {
+                          try {
+                            setAndPersist({ ...settingsRef.current, remoteServer: JSON.parse(await file.text()) });
+                            alert("Config loaded");
+                          } catch {
+                            alert("Invalid JSON");
+                          }
+                        }), children: t2.importJson })
                       ] }),
                       settings.remoteServer && /* @__PURE__ */ u$1("div", { style: { display: "flex", flexDirection: "column", gap: "8px" }, children: [
                         Object.entries(settings.remoteServer.qbittorrent || {}).map(([name2, conf]) => /* @__PURE__ */ u$1("div", { className: "af-row", style: { background: "#f9f9f9", borderRadius: "8px", gap: "8px" }, children: [
@@ -41891,6 +43425,11 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
 .af-site-tile:hover {
     background: #e5e5e7;
 }
+.af-site-tile.af-dragging {
+    opacity: 0.55;
+    cursor: grabbing;
+    outline: 2px solid #0071e3;
+}
 .af-site-check {
     position: absolute;
     top: 2px;
@@ -42031,287 +43570,6 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
       ensureHost();
       bindHostRecovery();
     }
-    const SITE_ALIASES = { avz: "AvistaZ", CNZ: "CinemaZ", PHD: "PrivateHD", pterclub: "PTer" };
-    const LEGACY_DEFAULT_COMMON_SITES = ["TTG", "CMCT", "HUDBT", "PTer"];
-    const LEGACY_XTHOR = '<a href="https://xthor.tk/browse.php?sch={search_name}" target="_blank">xTHOR</a>';
-    const TL_BASE_URLS = {
-      "0": "https://www.torrentleech.org/",
-      "2": "https://www.torrentleech.cc/"
-    };
-    const sameSet = (a2, b) => a2.length === b.length && a2.every((x2) => b.includes(x2));
-    const isLegacyDefaultQuickSearch = (lines) => {
-      const base = LEGACY_DEFAULT_SEARCH_TEMPLATES;
-      const tik = base.findIndex((l2) => l2.endsWith(">Tik</a>"));
-      const withXthor = [...base.slice(0, tik), LEGACY_XTHOR, ...base.slice(tik)];
-      const noUhd = (list) => list.filter((l2) => !l2.endsWith(">UHD</a>"));
-      return [base, noUhd(base), withXthor, noUhd(withXthor)].some((list) => list.join("\n") === lines.join("\n"));
-    };
-    const isSafeQuickSearchLine = (line) => {
-      var _a;
-      const href = (_a = line.match(/href=["']([^"']+)["']/i)) == null ? void 0 : _a[1];
-      if (href)
-        return /^https?:\/\//i.test(href.trim());
-      const url = line.slice(line.indexOf("|") + 1).trim();
-      return /^https?:\/\//i.test(url) && !/[<>"']/.test(line);
-    };
-    function readLegacySettingsForm(root) {
-      var _a, _b, _c, _d;
-      const inputs = (selector) => Array.from(root.querySelectorAll(selector));
-      const form = {
-        sites: inputs("#sortable input.support_site").map((el) => ({ name: el.name, enabled: el.checked })),
-        commonSites: inputs(".container input[title]").map((el) => ({ name: el.title, enabled: el.checked })),
-        chdUrl: ((_c = (_b = (_a = inputs("#sortable input.support_site").find((el) => el.name === "CHDBits")) == null ? void 0 : _a.parentElement) == null ? void 0 : _b.querySelector("a")) == null ? void 0 : _c.href) || "",
-        checks: {},
-        listSearch: {},
-        radios: {},
-        texts: {},
-        quickSearch: (((_d = root.querySelector('textarea[name="set_jump_href"]')) == null ? void 0 : _d.value) || "").split("\n").map((l2) => l2.trim()).filter(Boolean)
-      };
-      inputs('input[type="checkbox"][name]:not(.support_site)').forEach((el) => {
-        form.checks[el.name] = el.checked;
-      });
-      inputs('input[type="checkbox"][show]').forEach((el) => {
-        form.listSearch[el.getAttribute("show") || ""] = el.checked;
-      });
-      inputs('input[type="radio"]:checked').forEach((el) => {
-        form.radios[el.name] = el.value;
-      });
-      inputs('input[type="text"][name]').forEach((el) => {
-        form.texts[el.name] = el.value.trim();
-      });
-      return form;
-    }
-    function planLegacyImport(form, current) {
-      const patch = {};
-      const targets = new Set(
-        SiteCatalogService.getSupportedSites().filter((s2) => {
-          var _a;
-          return ((_a = s2.capabilities) == null ? void 0 : _a.target) !== false;
-        }).map((s2) => s2.name)
-      );
-      const toNew = (name2) => SITE_ALIASES[name2] || name2;
-      const skipped = /* @__PURE__ */ new Set();
-      const mapSites = (names) => names.map(toNew).filter((name2, i2) => {
-        if (targets.has(name2))
-          return true;
-        skipped.add(names[i2]);
-        return false;
-      });
-      if (form.sites.some((s2) => !s2.enabled)) {
-        const known = new Set(form.sites.map((s2) => toNew(s2.name)));
-        const picked = mapSites(form.sites.filter((s2) => s2.enabled).map((s2) => s2.name));
-        const newer = current.enabledSites.filter((name2) => !known.has(name2));
-        patch.enabledSites = Array.from(/* @__PURE__ */ new Set([...picked, ...newer]));
-      }
-      const common = form.commonSites.filter((s2) => s2.enabled).map((s2) => s2.name);
-      const commonDefaults = LEGACY_DEFAULT_COMMON_SITES.filter((name2) => form.commonSites.some((s2) => s2.name === name2));
-      if (form.commonSites.length && !sameSet(common, commonDefaults)) {
-        const favorites = mapSites(common);
-        if (patch.enabledSites) {
-          patch.favoriteSites = favorites.filter((name2) => patch.enabledSites.includes(name2));
-        } else {
-          patch.favoriteSites = favorites;
-          patch.enabledSites = Array.from(/* @__PURE__ */ new Set([...current.enabledSites, ...favorites]));
-        }
-      }
-      const list = { ...current.showSearchOnList };
-      ["PTP", "HDB", "HDT"].forEach((k2) => {
-        if (k2 in form.listSearch)
-          list[k2] = form.listSearch[k2];
-      });
-      if (Object.keys(form.listSearch).length)
-        patch.showSearchOnList = list;
-      const check = (name2, key2) => {
-        if (name2 in form.checks)
-          patch[key2] = form.checks[name2];
-      };
-      check("ptp_show_douban", "ptpShowDouban");
-      check("ptp_show_group_name", "ptpShowGroupName");
-      check("hdb_show_douban", "hdbShowDouban");
-      check("hdb_hide_douban", "hdbHideDouban");
-      check("douban_jump", "showQuickSearchOnDouban");
-      check("imdb_jump", "showQuickSearchOnImdb");
-      check("anonymous", "defaultAnonymous");
-      if (form.checks.chd_use_backup_url) {
-        patch.chdBaseUrl = /^https:\/\/[a-z]{2,3}\.chddiy\.xyz\/$/.test(form.chdUrl) ? form.chdUrl : "https://chddiy.xyz/";
-      }
-      const { name_location: location, imdb2db, ptgen, tldomain } = form.radios;
-      if (location === "0" || location === "1")
-        patch.ptpNameLocation = Number(location);
-      if (imdb2db === "0" || imdb2db === "1")
-        patch.imdbToDoubanMethod = Number(imdb2db);
-      const skippedOptions = [];
-      if (ptgen === "1" || ptgen === "3")
-        patch.ptgenApi = Number(ptgen);
-      else if (ptgen === "0")
-        skippedOptions.push(["PTGen 来源「豆影」", "PTGen source 豆影"]);
-      if (TL_BASE_URLS[tldomain])
-        patch.tlBaseUrl = TL_BASE_URLS[tldomain];
-      else if (tldomain)
-        skippedOptions.push(["TorrentLeech 域名", "TorrentLeech domain"]);
-      const keyValue = (name2) => form.texts[name2] === "undefined" ? "" : form.texts[name2] || "";
-      const key = (name2, target) => {
-        const value = keyValue(name2);
-        if (value && value !== FALLBACK_TMDB_API_KEY)
-          patch[target] = value;
-      };
-      key("tmdb_key", "tmdbApiKey");
-      key("ptp_img_key", "ptpImgApiKey");
-      key("freeimage_key", "freeimageApiKey");
-      key("imgbb_key", "imgbbApiKey");
-      if (form.checks.nhd_use_v6_url)
-        skippedOptions.push(["NexusHD IPv6 网址", "NexusHD IPv6 address"]);
-      if (keyValue("douban_key"))
-        skippedOptions.push(["豆影 Key", "豆影 key"]);
-      if (keyValue("tl_rss_key"))
-        skippedOptions.push(["TorrentLeech rsskey", "TorrentLeech rsskey"]);
-      if (keyValue("gifyu_key"))
-        skippedOptions.push(["Gifyu Key", "Gifyu key"]);
-      const lines = form.quickSearch.filter(isSafeQuickSearchLine);
-      if (lines.length && !isLegacyDefaultQuickSearch(lines)) {
-        patch.quickSearchList = migrateDeadQuickSearchTemplates(lines);
-      }
-      return { patch, skippedSites: Array.from(skipped), skippedOptions };
-    }
-    const sameValue = (a2, b) => JSON.stringify(a2) === JSON.stringify(b);
-    function diffSettings(before, after) {
-      return Object.keys(after).filter((key) => !sameValue(before[key], after[key])).map((key) => ({ key, before: before[key], after: after[key] }));
-    }
-    function undoImport(current, changes) {
-      const restored = changes.filter((c2) => sameValue(current[c2.key], c2.after)).map((c2) => [c2.key, c2.before]);
-      const next = { ...current, ...Object.fromEntries(restored) };
-      const kept = next.favoriteSites.filter((name2) => current.enabledSites.includes(name2));
-      return { ...next, enabledSites: Array.from(/* @__PURE__ */ new Set([...next.enabledSites, ...kept])) };
-    }
-    const OPTION_LABELS = {
-      enabledSites: ["启用站点", "Enabled sites"],
-      favoriteSites: ["常用站点", "Favorite sites"],
-      quickSearchList: ["快速搜索", "Quick search"],
-      showSearchOnList: ["列表页快速搜索", "List page quick search"],
-      ptpShowDouban: ["PTP 豆瓣信息", "PTP Douban info"],
-      ptpShowGroupName: ["PTP 组名", "PTP group name"],
-      ptpNameLocation: ["PTP 组名位置", "PTP group name position"],
-      hdbShowDouban: ["HDB 豆瓣信息", "HDB Douban info"],
-      hdbHideDouban: ["HDB 折叠豆瓣信息", "HDB collapsed Douban info"],
-      showQuickSearchOnDouban: ["豆瓣快速搜索", "Douban quick search"],
-      showQuickSearchOnImdb: ["IMDb 快速搜索", "IMDb quick search"],
-      defaultAnonymous: ["默认匿名", "Anonymous by default"],
-      chdBaseUrl: ["CHD 域名", "CHD domain"],
-      tlBaseUrl: ["TorrentLeech 域名", "TorrentLeech domain"],
-      imdbToDoubanMethod: ["IMDb→豆瓣方式", "IMDb to Douban method"],
-      ptgenApi: ["PTGen 来源", "PTGen source"],
-      tmdbApiKey: ["TMDB Key", "TMDB key"],
-      ptpImgApiKey: ["PTPImg Key", "PTPImg key"],
-      freeimageApiKey: ["Freeimage Key", "Freeimage key"],
-      imgbbApiKey: ["ImgBB Key", "ImgBB key"]
-    };
-    function describeChanges(changes, text) {
-      return changes.map(({ key, after }) => {
-        const label = text(...OPTION_LABELS[key] || [key, key]);
-        if (Array.isArray(after))
-          return `${label}: ${after.length}`;
-        if (typeof after === "boolean")
-          return `${label}: ${after ? text("开", "on") : text("关", "off")}`;
-        if (key === "chdBaseUrl" || key === "tlBaseUrl")
-          return `${label}: ${String(after)}`;
-        return label;
-      });
-    }
-    class LegacySettingsImportService {
-      static isLegacySettingsUrl(url) {
-        return /^https:\/\/[^/]+\/usercp\.php\?action=personal#(?:setting|ptgen|mediainfo|dealimg|signin)/.test(url);
-      }
-      static tryInject() {
-        if (!this.isLegacySettingsUrl(window.location.href))
-          return;
-        let tries = 0;
-        const timer = window.setInterval(() => {
-          const setting = document.getElementById("setting");
-          if (setting == null ? void 0 : setting.querySelector("#save_setting")) {
-            window.clearInterval(timer);
-            void this.inject(setting);
-          } else if (++tries >= 60) {
-            window.clearInterval(timer);
-          }
-        }, 500);
-      }
-      static async inject(setting) {
-        if (document.getElementById(this.BOX_ID))
-          return;
-        const text = getUiText((await SettingsService.load()).uiLanguage);
-        const box = document.createElement("div");
-        box.id = this.BOX_ID;
-        box.style.cssText = "margin:0 0 14px;padding:12px 14px;border:1px solid #16a34a;border-radius:8px;background:#f0fdf4;color:#14532d;font-size:13px;line-height:1.7;text-align:left;";
-        const message = document.createElement("div");
-        message.style.whiteSpace = "pre-line";
-        message.textContent = text(
-          "检测到老版 Auto-Feed 的设置。可以把下面的设置导入新版，会覆盖新版中对应的选项。",
-          "Settings from the original Auto-Feed were found. Importing them replaces the matching options in the new version."
-        );
-        const button = document.createElement("button");
-        button.type = "button";
-        button.style.cssText = "margin-top:8px;padding:6px 14px;border:0;border-radius:6px;background:#16a34a;color:#fff;font-size:13px;cursor:pointer;";
-        const importLabel = text("导入到新版 Auto-Feed", "Import into the new Auto-Feed");
-        button.textContent = importLabel;
-        box.append(message, button);
-        setting.prepend(box);
-        let imported = null;
-        button.addEventListener("click", async (ev) => {
-          if (!ev.isTrusted)
-            return;
-          button.disabled = true;
-          try {
-            if (imported) {
-              await SettingsService.save(undoImport(await SettingsService.load(), imported));
-              imported = null;
-              message.textContent = text("已撤销。导入后又改过的选项保持不变。", "Undone. Options you changed after the import were left alone.");
-              button.textContent = importLabel;
-              return;
-            }
-            const before = await SettingsService.load();
-            const plan = planLegacyImport(readLegacySettingsForm(setting), before);
-            const next = SettingsService.migrate({ ...before, ...plan.patch });
-            const changes = diffSettings(before, next);
-            const skipped = [
-              plan.skippedSites.length ? text(`新版不支持、已跳过的站点：${plan.skippedSites.join("、")}`, `Skipped sites, not supported by the new version: ${plan.skippedSites.join(", ")}`) : "",
-              plan.skippedOptions.length ? text(`没有对应项、未导入的选项：${plan.skippedOptions.map((o2) => o2[0]).join("、")}`, `Options without a counterpart, not imported: ${plan.skippedOptions.map((o2) => o2[1]).join(", ")}`) : ""
-            ].filter(Boolean);
-            if (!changes.length) {
-              message.textContent = [text("没有需要导入的改动。", "Nothing to import."), ...skipped].join("\n");
-              return;
-            }
-            const question = text("把以下设置导入新版 Auto-Feed？", "Import these settings into the new Auto-Feed?");
-            if (!window.confirm(`${question}
-
-${describeChanges(changes, text).join("\n")}`))
-              return;
-            const latest = await SettingsService.load();
-            const result = SettingsService.migrate({
-              ...latest,
-              ...Object.fromEntries(changes.map((c2) => [c2.key, c2.after]))
-            });
-            await SettingsService.save(result);
-            imported = diffSettings(latest, result);
-            message.textContent = [
-              text("导入完成，刷新种子页后生效。", "Imported. Reload torrent pages to apply."),
-              ...skipped,
-              text(
-                "远程下载器不会显示在本页，需要按 Alt+S 到「远程推送」里用「导入 JSON」选择原来的配置文件。",
-                "Remote clients are not shown on this page: press Alt+S, open Remote clients and use Import JSON with your original file."
-              ),
-              text("确认没问题后，请关闭老版脚本，避免两个脚本同时运行。", "Once it looks right, turn off the original script so the two do not run together.")
-            ].join("\n");
-            button.textContent = text("撤销导入", "Undo import");
-          } catch (err) {
-            console.error("[Auto-Feed] Legacy settings import failed:", err);
-            message.textContent = text("导入失败，设置没有改动。", "Import failed. Your settings were not changed.");
-          } finally {
-            button.disabled = false;
-          }
-        });
-      }
-    }
-    __publicField(LegacySettingsImportService, "BOX_ID", "autofeed-legacy-import");
     $$1.fn.wait = function(func, times, interval) {
       let _times = times || 100;
       const _interval = interval || 20;
@@ -42339,7 +43597,7 @@ ${describeChanges(changes, text).join("\n")}`))
     };
     const name = "auto-feed-refactor";
     const author = "tomorrow505, Gawain";
-    const version = "5.2.2";
+    const version = "5.2.3";
     const type = "module";
     const scripts = {
       dev: "node scripts/dev-full.js --watch",
@@ -42385,6 +43643,65 @@ ${describeChanges(changes, text).join("\n")}`))
       const manager = new SiteManager();
       await manager.run();
     })();
+    const CHANNELS = "(5\\.1|2\\.0|7\\.1|1\\.0)";
+    const AUDIO = "(?<![A-Za-z0-9])(DDPA?|DD\\+|DD|AAC|TrueHD|DTS.HD.?MA|DTS.HD.?HRA?|DTS.HD|DTS|L?PCM|FLAC)";
+    const spaceChannels = (title, separator) => title.replace(new RegExp(`${AUDIO}[ .]*${CHANNELS}`, "i"), `$1${separator}$2`);
+    function countAudioTracks(text) {
+      var _a2;
+      const disc = (_a2 = text.match(/Audio:\s*\r?\n[\s\S]{0,200}?Codec[^\r\n]*\r?\n[-\s]+\r?\n([\s\S]*?)(?:\r?\n\s*\r?\n|subtitles?:|files:|$)/i)) == null ? void 0 : _a2[1];
+      if (disc)
+        return disc.split("\n").filter((line) => line.trim() && !/^[-\s]+$/.test(line)).length;
+      return (text.match(/^\s*Audio #\d+\s*$/gm) || text.match(/^[ \t]*\*?[ \t]*Audio:[ \t]*\S/gim) || []).length;
+    }
+    function formatMTeam(title, meta) {
+      let out = title.replace(/\bAC-?3\b/, "DD").replace(/DD\+/, "DDP");
+      const tracks = countAudioTracks(meta.fullMediaInfo || meta.description || "");
+      if (tracks > 1 && !/\d\s?Audios?\b/i.test(out)) {
+        out = out.replace(
+          new RegExp(`(?<![A-Za-z0-9])(DDP|AAC|FLAC|LPCM|TrueHD|DTS-HD.?MA|DTS:X|DTS-HD.?HRA?|DTS-HD|DTS|DD)[ .]?(\\d\\.\\d)?(?![A-Za-z])`, "i"),
+          (_m, codec, channels) => `${codec}${channels ? ` ${channels}` : ""} ${tracks}Audio`
+        );
+      }
+      return out;
+    }
+    function formatTitleForSite(meta, site) {
+      let title = meta.title || "";
+      if (!title)
+        return title;
+      if (meta.sourceSite === "BHD" && /-FraMeSToR/.test(title)) {
+        title = title.replace(/(BluRay)(.*?)(AVC|VC-1|HEVC)(.*?)(REMUX)/i, "$1 $5 $3 $2").replace(/ +/g, " ").replace(" -", "-");
+      }
+      switch (site) {
+        case "MTeam":
+          title = formatMTeam(title, meta);
+          break;
+        case "NanYang":
+        case "NPUPT":
+          return title.trim().replace(/\s+/g, ".");
+        case "PuTao": {
+          const chinese = getSmallDescrFromDescr(meta.description || "", title).split("/")[0].split(/\| 类别/)[0].split("*")[0].trim();
+          if (/[\u4e00-\u9fa5]/.test(chinese) && !title.startsWith("["))
+            title = `[${chinese}] ${title}`;
+          break;
+        }
+        case "Panda":
+          title = title.replace(/TrueHD(\d\.\d)/, "TrueHD $1").replace(/DTS-HD.?MA.?(\d\.\d)/, "DTS-HD MA $1").replace(/DTS-HD.?(HRA?).?(\d\.\d)/, "DTS-HD $1 $2");
+          break;
+        case "BLU":
+          title = title.replace(/Remux/i, "REMUX").replace(/(Atmos)(.*?)(TrueHD)(.*?)(7\.1)/i, "$2$3 $5 $1");
+          if (/DV HDR/i.test(title) && !/Hybrid/i.test(title))
+            title = title.replace(/(1080|2160)[pi]/i, (m2) => `Hybrid ${m2}`);
+          title = spaceChannels(title.replace(/DDP/gi, "DD+"), " ").replace(/(WEB-DL)(.*?)(AVC|x264|H264)/i, "$1$2H.264").replace(/(WEB-DL)(.*?)(HEVC|x265|H265)/i, "$1$2H.265");
+          break;
+        case "ACM":
+          title = spaceChannels(title.replace(/DDP/i, "DD+"), "").replace(/(WEB-DL|HDTV|SDTV)(.*?)(AVC|x264|H264)/i, "$1$2H.264").replace(/(WEB-DL|HDTV|SDTV)(.*?)(x265|H265|H\.265)/i, "$1$2HEVC");
+          break;
+        case "BHD":
+          title = spaceChannels(title.replace(/DD\+/i, "DDP"), " ");
+          break;
+      }
+      return title.replace(/ +/g, " ").trim();
+    }
     const MEDIAINFO_TITLE_REWRITE_TARGETS = /* @__PURE__ */ new Set([
       "HDB",
       "HDHome",
@@ -42406,8 +43723,26 @@ ${describeChanges(changes, text).join("\n")}`))
       "NanYang",
       "iTS"
     ]);
+    const FULL_SIZE_IMAGE_TARGETS = /* @__PURE__ */ new Set([
+      "CMCT",
+      "HaiDan",
+      "HDDolby",
+      "PTLGS",
+      "财神",
+      "LuckPT",
+      "MTeam",
+      "PTP",
+      "SC",
+      "ANT",
+      "TVV",
+      "GPW",
+      "CG"
+    ]);
+    function useFullSizeImages(descr) {
+      return descr.replace(/\[img\](.*?)\[\/img\]/gi, (tag, url) => /hdbits\.org/i.test(url) ? tag : `[img]${getFullSizeImageUrl(url.trim())}[/img]`);
+    }
     function getBlurayNameFromDescr(descr, name2, currentName) {
-      var _a, _b, _c, _d;
+      var _a2, _b, _c, _d;
       let tempTitle = "";
       if (descr.match(/(2160)(P|I)/i)) {
         tempTitle += "2160p.Blu-ray ";
@@ -42429,7 +43764,7 @@ ${describeChanges(changes, text).join("\n")}`))
       if (descr.match(/DTS:X[\s\S]{0,200}?7.1/i)) {
         tempTitle += "DTS-HD.MA.7.1";
       } else if (descr.match(/TrueHD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) {
-        tempTitle += `TrueHD.${(_a = descr.match(/TrueHD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _a[1]}`;
+        tempTitle += `TrueHD.${(_a2 = descr.match(/TrueHD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _a2[1]}`;
       } else if (descr.match(/DTS-HD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) {
         tempTitle += `DTS-HD.MA.${(_b = descr.match(/DTS-HD[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) == null ? void 0 : _b[1]}`;
       } else if (descr.match(/LPCM[\s\S]{0,200}?(7\.1|5\.1|2\.0|1\.0)/i)) {
@@ -42451,12 +43786,12 @@ ${describeChanges(changes, text).join("\n")}`))
       return `${name2}.${tempTitle}-NoGroup`;
     }
     function extractPrimaryAudioBlob(blob) {
-      var _a, _b, _c, _d;
+      var _a2, _b, _c, _d;
       if (!blob)
         return "";
       const cleaned = blob.replace(/\r/g, "");
       try {
-        const section = ((_a = cleaned.match(/Audio:[\s\S]{0,400}?-----------([\s\S]*?)(?:\n\s*(?:Subtitle|Subtitles|Text|Files|Disc Title|Disc Size)\b|$)/i)) == null ? void 0 : _a[1]) || "";
+        const section = ((_a2 = cleaned.match(/Audio:[\s\S]{0,400}?-----------([\s\S]*?)(?:\n\s*(?:Subtitle|Subtitles|Text|Files|Disc Title|Disc Size)\b|$)/i)) == null ? void 0 : _a2[1]) || "";
         if (section) {
           const firstLine = section.split("\n").map((x2) => x2.trim()).find((x2) => !!x2 && !/^[-=]+$/.test(x2));
           if (firstLine)
@@ -42514,8 +43849,8 @@ ${describeChanges(changes, text).join("\n")}`))
         return "DTS";
       return getAudioCodecSel(section);
     }
-    function applyMediaInfoDrivenTitleRewrite(out, forwardSite) {
-      var _a, _b, _c, _d;
+    function applyMediaInfoDrivenTitleRewrite(out, forwardSite, stage) {
+      var _a2, _b, _c, _d;
       if (!forwardSite || !MEDIAINFO_TITLE_REWRITE_TARGETS.has(forwardSite))
         return;
       if (!out.title)
@@ -42527,14 +43862,17 @@ ${out.fullMediaInfo || ""}`;
       if (!blob.trim())
         return;
       const originalTitle = out.title;
-      const originalLooksRaw = /\.(mkv|mp4|m2ts|avi|ts)$/i.test(originalTitle) || /[\\/]/.test(originalTitle) || !/\s/.test(originalTitle) && (((_a = originalTitle.match(/\./g)) == null ? void 0 : _a.length) || 0) >= 5;
+      const originalLooksRaw = /\.(mkv|mp4|m2ts|avi|ts)$/i.test(originalTitle) || /[\\/]/.test(originalTitle) || !/\s/.test(originalTitle) && (((_a2 = originalTitle.match(/\./g)) == null ? void 0 : _a2.length) || 0) >= 5;
       let name2 = originalTitle;
       if (originalLooksRaw) {
         name2 = name2.split(/[\\/]/).filter(Boolean).pop() || name2;
         name2 = name2.replace(/\.(mkv|mp4|m2ts|avi|ts)$/i, "");
         name2 = name2.replace(/\.(?!\d)/g, " ").replace(/[_]+/g, " ").replace(/ +/g, " ").trim();
       }
-      name2 = name2.replace(/DDPA?/gi, "DD+").replace(/\bAC-?3\b/gi, "DD").replace(/DTS(\d+(?:\.\d+)?)/gi, "DTS $1");
+      const forHdb = forwardSite === "HDB" && stage === "target";
+      const usesDdPlus = /DD\+/.test(name2);
+      if (forHdb)
+        name2 = name2.replace(/DDPA?/gi, "DD+").replace(/\bAC-?3\b/gi, "DD").replace(/DTS(\d+(?:\.\d+)?)/gi, "DTS $1");
       name2 = name2.replace(/[\\/]+/g, " ").replace(/\.(mkv|mp4|m2ts|avi|ts)$/i, "").trim();
       try {
         const missingMediaCore = !name2.match(/(2160p|1080p|1080i|720p|4K)/i) || !name2.match(/(Blu-?ray|UHD|WEB[- .]?DL|Remux|HDTV|DVD|Encode)/i) || !name2.match(/(TrueHD|DTS|AAC|DDP|DD\+|DD\s*[12567]\.[01]|AC-?3|FLAC|LPCM|OPUS)/i);
@@ -42544,7 +43882,7 @@ ${out.fullMediaInfo || ""}`;
             { defaultGroup: "" }
           );
           if (rebuilt)
-            name2 = rebuilt;
+            name2 = forHdb || usesDdPlus ? rebuilt : rebuilt.replace(/DD\+/g, "DDP");
         }
       } catch {
       }
@@ -42610,10 +43948,11 @@ ${out.fullMediaInfo || ""}`;
         }
       } catch {
       }
-      name2 = name2.replace(/(WEB-DL|Blu-?ray|Bluray|HDTV)[ .](1080p|4K|2160p|720p|480p)/i, "$2 $1");
+      if (forHdb)
+        name2 = name2.replace(/(WEB-DL|Blu-?ray|Bluray|HDTV)[ .](1080p|4K|2160p|720p|480p)/i, "$2 $1");
       name2 = name2.replace(/DTS\s*(2\.0|1\.0|5\.1|7\.1)\s*-\s*HD\s*MA\s*(2\.0|1\.0|5\.1|7\.1)?/i, (_m, ch1) => `DTS-HD MA ${ch1}`).replace(/DTS\s*(2\.0|1\.0|5\.1|7\.1)\s*-\s*HD\s*(HR|HRA)\s*(2\.0|1\.0|5\.1|7\.1)?/i, (_m, ch1) => `DTS-HD HR ${ch1}`).replace(/(DTS-HD\s*MA)\s*(2\.0|1\.0|5\.1|7\.1)/i, "$1 $2").replace(/(DTS-HD\s*HR)\s*(2\.0|1\.0|5\.1|7\.1)/i, "$1 $2").replace(/\b(2|5|7|1|6|4)\s(0|1)\b/g, "$1.$2").replace(/\b(7\.1|6\.1|5\.1|2\.0|1\.0)\s+\1\b/g, "$1");
       name2 = name2.replace(/\b(DTS[- .]?HD\s*MA)\s+(?:MA|Master(?:\s*Audio)?)(?=\b|-)/i, "$1").replace(/\b(DTS[- .]?HD\s*HR)\s+(?:HR|HRA|High(?:\s*Resolution)?)(?=\b|-)/i, "$1");
-      if (out.type === "剧集" || out.type === "综艺" || out.type === "纪录") {
+      if (forHdb && (out.type === "剧集" || out.type === "综艺" || out.type === "纪录")) {
         const years = name2.match(/(19|20)\d{2}[^pP]/g);
         if (years == null ? void 0 : years[0]) {
           name2 = name2.replace(years[0], " ");
@@ -42632,23 +43971,8 @@ ${out.fullMediaInfo || ""}`;
         return;
       out.title = name2.replace(/(DDP|DD\+|DD|AAC|HDMA|TrueHD|DTS\.?HD|DTS|PCM|FLAC)[ \.](.*?)(\d\.\d)/i, "$1 $2 $3 Atmos").replace(/ +/g, " ").trim();
     }
-    function applyBluTitleNormalize(out) {
-      let name2 = out.title || "";
-      if (!name2)
-        return;
-      name2 = name2.replace(/Remux/i, "REMUX");
-      name2 = name2.replace(/(Atmos)(.*?)(TrueHD)(.*?)(7\.1)/i, "$2$3 $5 $1").replace(/ +/g, " ").trim();
-      if (name2.match(/DV HDR/i)) {
-        name2 = name2.replace(/(1080|2160)[pi]/i, (m2) => `Hybrid ${m2}`);
-      }
-      name2 = name2.replace(/DDP/gi, "DD+");
-      name2 = name2.replace(/(DD\+|DD|AAC|TrueHD|DTS\.HD.?MA|DTS\.HD.?HR|DTS\.HD|DTS|L?PCM|FLAC)(.*?)(5\.1|2\.0|7\.1|1\.0)/i, "$1 $3");
-      name2 = name2.replace(/(WEB-DL)(.*?)(AVC|x264|H264)/i, "$1$2H.264");
-      name2 = name2.replace(/(WEB-DL)(.*?)(HEVC|x265|H265)/i, "$1$2H.265");
-      out.title = name2.replace(/ +/g, " ").trim();
-    }
-    function normalizeMeta(meta, forwardSite) {
-      var _a, _b, _c, _d, _e, _f, _g, _h;
+    function normalizeMeta(meta, forwardSite, stage = "target") {
+      var _a2, _b, _c, _d, _e, _f, _g;
       const out = { ...meta };
       let descr = out.description || "";
       descr = descr.replace(/%3A/g, ":").replace(/%2F/g, "/");
@@ -42718,7 +44042,7 @@ ${out.fullMediaInfo || ""}`;
       }
       if (!out.sourceSel || out.sourceSel.match(/(港台|日韩)/)) {
         const region = getSourceSelFromDescr(descr);
-        if ((_a = out.sourceSel) == null ? void 0 : _a.match(/(港台|日韩)/)) {
+        if ((_a2 = out.sourceSel) == null ? void 0 : _a2.match(/(港台|日韩)/)) {
           if (out.sourceSel === "港台") {
             out.sourceSel = region === "台湾" ? "台湾" : "香港";
           } else if (out.sourceSel === "日韩") {
@@ -42860,23 +44184,17 @@ ${descr}`);
         descr = descr.replace(/\[quote\]\n/g, "[quote]");
       }
       try {
-        if (((_g = descr.match(/\[quote\].*?官组作品.*?\n?\[\/quote\]/g)) == null ? void 0 : _g.length) && (((_h = descr.match(/\[quote\].*?官组作品.*?\n?\[\/quote\]/g)) == null ? void 0 : _h.length) || 0) >= 2) {
-          descr = descr.split(/\[quote\].*?官组作品.*?\n?\[\/quote\]/g).pop() || descr;
-          descr = addThanks(descr, out.title || "");
-        }
+        if ((((_g = descr.match(/官组作品/g)) == null ? void 0 : _g.length) || 0) >= 2)
+          descr = withThanks(dropQuotes(descr, /官组作品/), out.title || "");
       } catch {
       }
+      if (forwardSite && stage === "target" && FULL_SIZE_IMAGE_TARGETS.has(forwardSite))
+        descr = useFullSizeImages(descr);
       descr = descr.trim();
       out.description = descr;
       try {
-        applyMediaInfoDrivenTitleRewrite(out, forwardSite);
+        applyMediaInfoDrivenTitleRewrite(out, forwardSite, stage);
       } catch {
-      }
-      if (forwardSite === "BLU") {
-        try {
-          applyBluTitleNormalize(out);
-        } catch {
-        }
       }
       if (forwardSite === "BLU" || forwardSite === "Audiences" || forwardSite === "Tik" || forwardSite === "Aither") {
         try {
@@ -42884,6 +44202,8 @@ ${descr}`);
         } catch {
         }
       }
+      if (forwardSite && stage === "target")
+        out.title = formatTitleForSite(out, forwardSite);
       if (!out.type && out.title)
         out.type = getType(out.title);
       return out;
