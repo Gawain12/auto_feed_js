@@ -2,7 +2,7 @@
 // @name            Auto-Feed｜PT一键转种助手（重构版）
 // @name:en         Auto-Feed Refactored｜PT Cross-Site Torrent Assistant
 // @namespace       https://github.com/tomorrow505/auto_feed_js
-// @version         5.2.1
+// @version         5.2.2
 // @author          tomorrow505, Gawain
 // @description     原版 Auto-Feed（tomorrow505）的重构版。支持跨站一键转种、自动填写标题与简介、媒体信息和图片处理，并支持快速搜索与远程推送。
 // @description:en  A refactored version of the original Auto-Feed by tomorrow505. Supports cross-site torrent forwarding, automatic form filling, media information and image handling, quick search, and remote pushing.
@@ -479,6 +479,8 @@
         askConfirmBeforePush: "推送前询问确认",
         addClient: "添加客户端",
         importJson: "导入 JSON",
+        legacyImport: "从老版 Auto-Feed 导入",
+        legacyImportHelp: "1. 在 Tampermonkey 里同时启用老版和新版脚本。\n2. 在任意种子页点老版转种栏里的「脚本设置」。\n3. 在打开的页面顶部点绿色的「导入到新版 Auto-Feed」。\n远程下载器请到「远程推送」里用「导入 JSON」选择原来的配置文件。",
         chdDomain: "CHD 域名",
         tlDomain: "TL 域名",
         ptpShowDouban: "PTP: 显示豆瓣信息",
@@ -559,6 +561,8 @@
         askConfirmBeforePush: "Choose verification mode before sending",
         addClient: "Add Client",
         importJson: "Import JSON",
+        legacyImport: "Import from the original Auto-Feed",
+        legacyImportHelp: '1. Enable both the original and the new script in Tampermonkey.\n2. On any torrent page, click 脚本设置 (script settings) in the original toolbar.\n3. Click the green "Import into the new Auto-Feed" button at the top of that page.\nFor remote clients, open Remote clients and use Import JSON with your original file.',
         chdDomain: "CHD Domain",
         tlDomain: "TL Domain",
         ptpShowDouban: "PTP: Show Douban Info",
@@ -17812,7 +17816,8 @@ ${descrVal}`));
       const style = `${borderCss} ${fontSizeCss}`.trim();
       const separator = (options == null ? void 0 : options.separator) ?? " | ";
       const linkStyle = (options == null ? void 0 : options.linkColor) ? ` style="color:${options.linkColor}"` : "";
-      const links = items.map((it) => `<a href="${it.url}" target="_blank"${linkStyle}>${it.name}</a>`).join(separator);
+      const esc = (s2) => s2.replace(/[<>"']/g, (c2) => `&#${c2.charCodeAt(0)};`);
+      const links = items.map((it) => `<a href="${esc(it.url)}" target="_blank"${linkStyle}>${esc(it.name)}</a>`).join(separator);
       return `<div${align} style="${style}" class="${className}"><font color="${fontColor}">${label}${links}</font></div>`;
     };
     const FALLBACK_TMDB_API_KEY = "0f79586eb9d92afa2b7266f7928b055c";
@@ -33701,7 +33706,7 @@ ${meta.description || ""}`);
         if (url.match(/^https?:\/\/passthepopcorn\.me\/torrents\.php/i)) {
           if (settings.ptpShowGroupName) {
             try {
-              this.injectPTPGroupNames(settings.ptpNameLocation || 1);
+              this.injectPTPGroupNames(settings.ptpNameLocation ?? 1);
             } catch (err) {
               console.error("[Auto-Feed][PTP] GroupName inject error:", err);
             }
@@ -33763,7 +33768,7 @@ ${meta.description || ""}`);
           if (locationFlag === 1) {
             $target.append(`<span class="autofeed-group-split">${delimiter}</span>`).append(`<span class="autofeed-group-name">${formatText(groupname, color)}</span>`);
           } else {
-            $target.prepend(`<span class="autofeed-group-name">${formatText(groupname, color)}</span>`).prepend(`<span class="autofeed-group-split">${delimiter}</span>`);
+            $target.prepend(`<span class="autofeed-group-split">${delimiter}</span>`).prepend(`<span class="autofeed-group-name">${formatText(groupname, color)}</span>`);
           }
         };
         const applyForBrowse = () => {
@@ -34210,7 +34215,7 @@ ${meta.description || ""}`);
           const node = $$1(`<span class="autofeed-group-name" style="font-weight:bold; color:#20B2AA;">${g2}</span>`);
           const delimiter = $$1('<span class="autofeed-group-split"> / </span>');
           if (locationFlag === 0) {
-            container.prepend(node).prepend(delimiter);
+            container.prepend(delimiter).prepend(node);
           } else {
             container.append(delimiter).append(node);
           }
@@ -34283,7 +34288,7 @@ ${meta.description || ""}`);
             if (settings.ptpShowGroupName) {
               const groupFromMap = tid ? groupMap[tid] : "";
               const groupname = groupFromMap || getGroupName(name2, $row.text());
-              addGroupName($container, groupname, settings.ptpNameLocation || 1);
+              addGroupName($container, groupname, settings.ptpNameLocation ?? 1);
             }
           });
           $$1('tbody a.torrent-info-link[href*="torrentid="]').each((_2, link) => {
@@ -34295,7 +34300,7 @@ ${meta.description || ""}`);
               return;
             if (settings.ptpShowGroupName) {
               const groupname = groupMap[tid] || getGroupName($link.attr("title") || "", $link.closest("tr").text());
-              addGroupName($link, groupname, settings.ptpNameLocation || 1);
+              addGroupName($link, groupname, settings.ptpNameLocation ?? 1);
             }
             const imdbId = imdbMap[tid];
             if (!imdbId)
@@ -40815,7 +40820,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                     ] }),
                     /* @__PURE__ */ u$1("div", { className: "af-row", children: [
                       /* @__PURE__ */ u$1("span", { className: "af-label", children: t2.version }),
-                      /* @__PURE__ */ u$1("span", { style: { color: "var(--af-text-secondary)" }, children: `v${typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.1"}` })
+                      /* @__PURE__ */ u$1("span", { style: { color: "var(--af-text-secondary)" }, children: `v${typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.2"}` })
                     ] })
                   ] }),
                   /* @__PURE__ */ u$1("div", { className: "af-card", children: [
@@ -40909,6 +40914,10 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                     /* @__PURE__ */ u$1("div", { children: t2.optionalEnhancementsHelp })
                   ] }),
                   /* @__PURE__ */ u$1("div", { className: "af-card", children: [
+                    /* @__PURE__ */ u$1("div", { className: "af-card-header", children: t2.legacyImport }),
+                    /* @__PURE__ */ u$1("div", { style: { padding: "12px 16px", color: "#4b5563", fontSize: "12px", lineHeight: "1.7", whiteSpace: "pre-line" }, children: t2.legacyImportHelp })
+                  ] }),
+                  /* @__PURE__ */ u$1("div", { className: "af-card", children: [
                     /* @__PURE__ */ u$1("div", { className: "af-card-header", children: t2.pageFeatures }),
                     /* @__PURE__ */ u$1("div", { className: "af-two-col", children: [
                       /* @__PURE__ */ u$1(CheckboxRow, { label: t2.ptpShowDouban, checked: !!settings.ptpShowDouban, onChange: () => patchSettings((cur) => ({ ...cur, ptpShowDouban: !cur.ptpShowDouban })) }),
@@ -40994,7 +41003,8 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
                             /* @__PURE__ */ u$1("option", { value: "https://chdbits.co/", children: "chdbits.co" }),
                             /* @__PURE__ */ u$1("option", { value: "https://ptchdbits.co/", children: "ptchdbits.co" }),
                             /* @__PURE__ */ u$1("option", { value: "https://ptchdbits.org/", children: "ptchdbits.org" }),
-                            /* @__PURE__ */ u$1("option", { value: "https://chddiy.xyz/", children: "chddiy.xyz" })
+                            /* @__PURE__ */ u$1("option", { value: "https://chddiy.xyz/", children: "chddiy.xyz" }),
+                            /^https:\/\/\w+\.chddiy\.xyz\/$/.test(settings.chdBaseUrl) && /* @__PURE__ */ u$1("option", { value: settings.chdBaseUrl, children: settings.chdBaseUrl.slice(8, -1) })
                           ]
                         }
                       )
@@ -42021,6 +42031,287 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
       ensureHost();
       bindHostRecovery();
     }
+    const SITE_ALIASES = { avz: "AvistaZ", CNZ: "CinemaZ", PHD: "PrivateHD", pterclub: "PTer" };
+    const LEGACY_DEFAULT_COMMON_SITES = ["TTG", "CMCT", "HUDBT", "PTer"];
+    const LEGACY_XTHOR = '<a href="https://xthor.tk/browse.php?sch={search_name}" target="_blank">xTHOR</a>';
+    const TL_BASE_URLS = {
+      "0": "https://www.torrentleech.org/",
+      "2": "https://www.torrentleech.cc/"
+    };
+    const sameSet = (a2, b) => a2.length === b.length && a2.every((x2) => b.includes(x2));
+    const isLegacyDefaultQuickSearch = (lines) => {
+      const base = LEGACY_DEFAULT_SEARCH_TEMPLATES;
+      const tik = base.findIndex((l2) => l2.endsWith(">Tik</a>"));
+      const withXthor = [...base.slice(0, tik), LEGACY_XTHOR, ...base.slice(tik)];
+      const noUhd = (list) => list.filter((l2) => !l2.endsWith(">UHD</a>"));
+      return [base, noUhd(base), withXthor, noUhd(withXthor)].some((list) => list.join("\n") === lines.join("\n"));
+    };
+    const isSafeQuickSearchLine = (line) => {
+      var _a;
+      const href = (_a = line.match(/href=["']([^"']+)["']/i)) == null ? void 0 : _a[1];
+      if (href)
+        return /^https?:\/\//i.test(href.trim());
+      const url = line.slice(line.indexOf("|") + 1).trim();
+      return /^https?:\/\//i.test(url) && !/[<>"']/.test(line);
+    };
+    function readLegacySettingsForm(root) {
+      var _a, _b, _c, _d;
+      const inputs = (selector) => Array.from(root.querySelectorAll(selector));
+      const form = {
+        sites: inputs("#sortable input.support_site").map((el) => ({ name: el.name, enabled: el.checked })),
+        commonSites: inputs(".container input[title]").map((el) => ({ name: el.title, enabled: el.checked })),
+        chdUrl: ((_c = (_b = (_a = inputs("#sortable input.support_site").find((el) => el.name === "CHDBits")) == null ? void 0 : _a.parentElement) == null ? void 0 : _b.querySelector("a")) == null ? void 0 : _c.href) || "",
+        checks: {},
+        listSearch: {},
+        radios: {},
+        texts: {},
+        quickSearch: (((_d = root.querySelector('textarea[name="set_jump_href"]')) == null ? void 0 : _d.value) || "").split("\n").map((l2) => l2.trim()).filter(Boolean)
+      };
+      inputs('input[type="checkbox"][name]:not(.support_site)').forEach((el) => {
+        form.checks[el.name] = el.checked;
+      });
+      inputs('input[type="checkbox"][show]').forEach((el) => {
+        form.listSearch[el.getAttribute("show") || ""] = el.checked;
+      });
+      inputs('input[type="radio"]:checked').forEach((el) => {
+        form.radios[el.name] = el.value;
+      });
+      inputs('input[type="text"][name]').forEach((el) => {
+        form.texts[el.name] = el.value.trim();
+      });
+      return form;
+    }
+    function planLegacyImport(form, current) {
+      const patch = {};
+      const targets = new Set(
+        SiteCatalogService.getSupportedSites().filter((s2) => {
+          var _a;
+          return ((_a = s2.capabilities) == null ? void 0 : _a.target) !== false;
+        }).map((s2) => s2.name)
+      );
+      const toNew = (name2) => SITE_ALIASES[name2] || name2;
+      const skipped = /* @__PURE__ */ new Set();
+      const mapSites = (names) => names.map(toNew).filter((name2, i2) => {
+        if (targets.has(name2))
+          return true;
+        skipped.add(names[i2]);
+        return false;
+      });
+      if (form.sites.some((s2) => !s2.enabled)) {
+        const known = new Set(form.sites.map((s2) => toNew(s2.name)));
+        const picked = mapSites(form.sites.filter((s2) => s2.enabled).map((s2) => s2.name));
+        const newer = current.enabledSites.filter((name2) => !known.has(name2));
+        patch.enabledSites = Array.from(/* @__PURE__ */ new Set([...picked, ...newer]));
+      }
+      const common = form.commonSites.filter((s2) => s2.enabled).map((s2) => s2.name);
+      const commonDefaults = LEGACY_DEFAULT_COMMON_SITES.filter((name2) => form.commonSites.some((s2) => s2.name === name2));
+      if (form.commonSites.length && !sameSet(common, commonDefaults)) {
+        const favorites = mapSites(common);
+        if (patch.enabledSites) {
+          patch.favoriteSites = favorites.filter((name2) => patch.enabledSites.includes(name2));
+        } else {
+          patch.favoriteSites = favorites;
+          patch.enabledSites = Array.from(/* @__PURE__ */ new Set([...current.enabledSites, ...favorites]));
+        }
+      }
+      const list = { ...current.showSearchOnList };
+      ["PTP", "HDB", "HDT"].forEach((k2) => {
+        if (k2 in form.listSearch)
+          list[k2] = form.listSearch[k2];
+      });
+      if (Object.keys(form.listSearch).length)
+        patch.showSearchOnList = list;
+      const check = (name2, key2) => {
+        if (name2 in form.checks)
+          patch[key2] = form.checks[name2];
+      };
+      check("ptp_show_douban", "ptpShowDouban");
+      check("ptp_show_group_name", "ptpShowGroupName");
+      check("hdb_show_douban", "hdbShowDouban");
+      check("hdb_hide_douban", "hdbHideDouban");
+      check("douban_jump", "showQuickSearchOnDouban");
+      check("imdb_jump", "showQuickSearchOnImdb");
+      check("anonymous", "defaultAnonymous");
+      if (form.checks.chd_use_backup_url) {
+        patch.chdBaseUrl = /^https:\/\/[a-z]{2,3}\.chddiy\.xyz\/$/.test(form.chdUrl) ? form.chdUrl : "https://chddiy.xyz/";
+      }
+      const { name_location: location, imdb2db, ptgen, tldomain } = form.radios;
+      if (location === "0" || location === "1")
+        patch.ptpNameLocation = Number(location);
+      if (imdb2db === "0" || imdb2db === "1")
+        patch.imdbToDoubanMethod = Number(imdb2db);
+      const skippedOptions = [];
+      if (ptgen === "1" || ptgen === "3")
+        patch.ptgenApi = Number(ptgen);
+      else if (ptgen === "0")
+        skippedOptions.push(["PTGen 来源「豆影」", "PTGen source 豆影"]);
+      if (TL_BASE_URLS[tldomain])
+        patch.tlBaseUrl = TL_BASE_URLS[tldomain];
+      else if (tldomain)
+        skippedOptions.push(["TorrentLeech 域名", "TorrentLeech domain"]);
+      const keyValue = (name2) => form.texts[name2] === "undefined" ? "" : form.texts[name2] || "";
+      const key = (name2, target) => {
+        const value = keyValue(name2);
+        if (value && value !== FALLBACK_TMDB_API_KEY)
+          patch[target] = value;
+      };
+      key("tmdb_key", "tmdbApiKey");
+      key("ptp_img_key", "ptpImgApiKey");
+      key("freeimage_key", "freeimageApiKey");
+      key("imgbb_key", "imgbbApiKey");
+      if (form.checks.nhd_use_v6_url)
+        skippedOptions.push(["NexusHD IPv6 网址", "NexusHD IPv6 address"]);
+      if (keyValue("douban_key"))
+        skippedOptions.push(["豆影 Key", "豆影 key"]);
+      if (keyValue("tl_rss_key"))
+        skippedOptions.push(["TorrentLeech rsskey", "TorrentLeech rsskey"]);
+      if (keyValue("gifyu_key"))
+        skippedOptions.push(["Gifyu Key", "Gifyu key"]);
+      const lines = form.quickSearch.filter(isSafeQuickSearchLine);
+      if (lines.length && !isLegacyDefaultQuickSearch(lines)) {
+        patch.quickSearchList = migrateDeadQuickSearchTemplates(lines);
+      }
+      return { patch, skippedSites: Array.from(skipped), skippedOptions };
+    }
+    const sameValue = (a2, b) => JSON.stringify(a2) === JSON.stringify(b);
+    function diffSettings(before, after) {
+      return Object.keys(after).filter((key) => !sameValue(before[key], after[key])).map((key) => ({ key, before: before[key], after: after[key] }));
+    }
+    function undoImport(current, changes) {
+      const restored = changes.filter((c2) => sameValue(current[c2.key], c2.after)).map((c2) => [c2.key, c2.before]);
+      const next = { ...current, ...Object.fromEntries(restored) };
+      const kept = next.favoriteSites.filter((name2) => current.enabledSites.includes(name2));
+      return { ...next, enabledSites: Array.from(/* @__PURE__ */ new Set([...next.enabledSites, ...kept])) };
+    }
+    const OPTION_LABELS = {
+      enabledSites: ["启用站点", "Enabled sites"],
+      favoriteSites: ["常用站点", "Favorite sites"],
+      quickSearchList: ["快速搜索", "Quick search"],
+      showSearchOnList: ["列表页快速搜索", "List page quick search"],
+      ptpShowDouban: ["PTP 豆瓣信息", "PTP Douban info"],
+      ptpShowGroupName: ["PTP 组名", "PTP group name"],
+      ptpNameLocation: ["PTP 组名位置", "PTP group name position"],
+      hdbShowDouban: ["HDB 豆瓣信息", "HDB Douban info"],
+      hdbHideDouban: ["HDB 折叠豆瓣信息", "HDB collapsed Douban info"],
+      showQuickSearchOnDouban: ["豆瓣快速搜索", "Douban quick search"],
+      showQuickSearchOnImdb: ["IMDb 快速搜索", "IMDb quick search"],
+      defaultAnonymous: ["默认匿名", "Anonymous by default"],
+      chdBaseUrl: ["CHD 域名", "CHD domain"],
+      tlBaseUrl: ["TorrentLeech 域名", "TorrentLeech domain"],
+      imdbToDoubanMethod: ["IMDb→豆瓣方式", "IMDb to Douban method"],
+      ptgenApi: ["PTGen 来源", "PTGen source"],
+      tmdbApiKey: ["TMDB Key", "TMDB key"],
+      ptpImgApiKey: ["PTPImg Key", "PTPImg key"],
+      freeimageApiKey: ["Freeimage Key", "Freeimage key"],
+      imgbbApiKey: ["ImgBB Key", "ImgBB key"]
+    };
+    function describeChanges(changes, text) {
+      return changes.map(({ key, after }) => {
+        const label = text(...OPTION_LABELS[key] || [key, key]);
+        if (Array.isArray(after))
+          return `${label}: ${after.length}`;
+        if (typeof after === "boolean")
+          return `${label}: ${after ? text("开", "on") : text("关", "off")}`;
+        if (key === "chdBaseUrl" || key === "tlBaseUrl")
+          return `${label}: ${String(after)}`;
+        return label;
+      });
+    }
+    class LegacySettingsImportService {
+      static isLegacySettingsUrl(url) {
+        return /^https:\/\/[^/]+\/usercp\.php\?action=personal#(?:setting|ptgen|mediainfo|dealimg|signin)/.test(url);
+      }
+      static tryInject() {
+        if (!this.isLegacySettingsUrl(window.location.href))
+          return;
+        let tries = 0;
+        const timer = window.setInterval(() => {
+          const setting = document.getElementById("setting");
+          if (setting == null ? void 0 : setting.querySelector("#save_setting")) {
+            window.clearInterval(timer);
+            void this.inject(setting);
+          } else if (++tries >= 60) {
+            window.clearInterval(timer);
+          }
+        }, 500);
+      }
+      static async inject(setting) {
+        if (document.getElementById(this.BOX_ID))
+          return;
+        const text = getUiText((await SettingsService.load()).uiLanguage);
+        const box = document.createElement("div");
+        box.id = this.BOX_ID;
+        box.style.cssText = "margin:0 0 14px;padding:12px 14px;border:1px solid #16a34a;border-radius:8px;background:#f0fdf4;color:#14532d;font-size:13px;line-height:1.7;text-align:left;";
+        const message = document.createElement("div");
+        message.style.whiteSpace = "pre-line";
+        message.textContent = text(
+          "检测到老版 Auto-Feed 的设置。可以把下面的设置导入新版，会覆盖新版中对应的选项。",
+          "Settings from the original Auto-Feed were found. Importing them replaces the matching options in the new version."
+        );
+        const button = document.createElement("button");
+        button.type = "button";
+        button.style.cssText = "margin-top:8px;padding:6px 14px;border:0;border-radius:6px;background:#16a34a;color:#fff;font-size:13px;cursor:pointer;";
+        const importLabel = text("导入到新版 Auto-Feed", "Import into the new Auto-Feed");
+        button.textContent = importLabel;
+        box.append(message, button);
+        setting.prepend(box);
+        let imported = null;
+        button.addEventListener("click", async (ev) => {
+          if (!ev.isTrusted)
+            return;
+          button.disabled = true;
+          try {
+            if (imported) {
+              await SettingsService.save(undoImport(await SettingsService.load(), imported));
+              imported = null;
+              message.textContent = text("已撤销。导入后又改过的选项保持不变。", "Undone. Options you changed after the import were left alone.");
+              button.textContent = importLabel;
+              return;
+            }
+            const before = await SettingsService.load();
+            const plan = planLegacyImport(readLegacySettingsForm(setting), before);
+            const next = SettingsService.migrate({ ...before, ...plan.patch });
+            const changes = diffSettings(before, next);
+            const skipped = [
+              plan.skippedSites.length ? text(`新版不支持、已跳过的站点：${plan.skippedSites.join("、")}`, `Skipped sites, not supported by the new version: ${plan.skippedSites.join(", ")}`) : "",
+              plan.skippedOptions.length ? text(`没有对应项、未导入的选项：${plan.skippedOptions.map((o2) => o2[0]).join("、")}`, `Options without a counterpart, not imported: ${plan.skippedOptions.map((o2) => o2[1]).join(", ")}`) : ""
+            ].filter(Boolean);
+            if (!changes.length) {
+              message.textContent = [text("没有需要导入的改动。", "Nothing to import."), ...skipped].join("\n");
+              return;
+            }
+            const question = text("把以下设置导入新版 Auto-Feed？", "Import these settings into the new Auto-Feed?");
+            if (!window.confirm(`${question}
+
+${describeChanges(changes, text).join("\n")}`))
+              return;
+            const latest = await SettingsService.load();
+            const result = SettingsService.migrate({
+              ...latest,
+              ...Object.fromEntries(changes.map((c2) => [c2.key, c2.after]))
+            });
+            await SettingsService.save(result);
+            imported = diffSettings(latest, result);
+            message.textContent = [
+              text("导入完成，刷新种子页后生效。", "Imported. Reload torrent pages to apply."),
+              ...skipped,
+              text(
+                "远程下载器不会显示在本页，需要按 Alt+S 到「远程推送」里用「导入 JSON」选择原来的配置文件。",
+                "Remote clients are not shown on this page: press Alt+S, open Remote clients and use Import JSON with your original file."
+              ),
+              text("确认没问题后，请关闭老版脚本，避免两个脚本同时运行。", "Once it looks right, turn off the original script so the two do not run together.")
+            ].join("\n");
+            button.textContent = text("撤销导入", "Undo import");
+          } catch (err) {
+            console.error("[Auto-Feed] Legacy settings import failed:", err);
+            message.textContent = text("导入失败，设置没有改动。", "Import failed. Your settings were not changed.");
+          } finally {
+            button.disabled = false;
+          }
+        });
+      }
+    }
+    __publicField(LegacySettingsImportService, "BOX_ID", "autofeed-legacy-import");
     $$1.fn.wait = function(func, times, interval) {
       let _times = times || 100;
       const _interval = interval || 20;
@@ -42048,7 +42339,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
     };
     const name = "auto-feed-refactor";
     const author = "tomorrow505, Gawain";
-    const version = "5.2.1";
+    const version = "5.2.2";
     const type = "module";
     const scripts = {
       dev: "node scripts/dev-full.js --watch",
@@ -42090,6 +42381,7 @@ ${text("是否仍继续发布？", "Continue to the upload form?")}`);
     (async function() {
       console.log(`[Auto-Feed] v${pkg.version} initializing...`);
       mountUI();
+      LegacySettingsImportService.tryInject();
       const manager = new SiteManager();
       await manager.run();
     })();
