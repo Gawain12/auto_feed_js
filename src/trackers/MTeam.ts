@@ -4,7 +4,9 @@ import { TorrentMeta } from '../types/TorrentMeta';
 import { SiteConfig } from '../types/SiteConfig';
 import { htmlToBBCode } from '../utils/htmlToBBCode';
 import { extractDoubanId, extractImdbId, matchLink } from '../common/rules/links';
-import { addThanks } from '../common/rules/teams';
+import { getMetaLabels } from '../common/rules/labels';
+import { withThanks } from '../common/rules/teams';
+import { buildNexusContent } from '../common/rules/nexusDescr';
 import { getType, getLabel, getMediumSel, getCodecSel, getAudioCodecSel, getStandardSel } from '../common/rules/text';
 import { getMediainfoPictureFromDescr } from '../common/rules/media';
 import { dealWithTitle } from '../common/rules/title';
@@ -105,10 +107,10 @@ export class MTeamEngine extends BaseEngine {
 
             if (detail.mediainfo) {
                 let mediainfo = detail.mediainfo as string;
-                meta.fullMediaInfo = mediainfo;
                 try {
                     mediainfo = decodeURIComponent(detail.mediainfo);
                 } catch {}
+                meta.fullMediaInfo = mediainfo;
                 let pictureInfo = '';
                 try {
                     const intro = meta.description.indexOf('◎简　　介');
@@ -132,11 +134,7 @@ export class MTeamEngine extends BaseEngine {
 
             meta.description = meta.description.replace(/https:\/\/kp\.m-team\.cc.*?url=/gi, '');
             meta.description = meta.description.replace(/\n+/g, '\n');
-            meta.description = meta.description.replace(
-                /^\[quote\]\[b\]\[color=blue\]转自.*?，感谢原制作者发布。\[\/color\]\[\/b\]\[\/quote\]/i,
-                ''
-            );
-            meta.description = addThanks(meta.description, meta.title || '');
+            meta.description = withThanks(meta.description, meta.title || '');
         }
 
         this.log(`Parsed: ${meta.title}`);
@@ -330,7 +328,7 @@ export class MTeamEngine extends BaseEngine {
             }
         };
 
-        const labels = getLabel(`${meta.smallDescr || meta.subtitle || ''}${meta.title}#separator#${meta.description}`);
+        const labels = getMetaLabels(meta);
         meta.labelInfo = labels;
 
         // Fill basic fields
@@ -379,13 +377,8 @@ export class MTeamEngine extends BaseEngine {
             }
 
             const mediainfoContainer = document.getElementById('mediainfo') as HTMLTextAreaElement | null;
-            let mediainfo = '';
-            if (meta.fullMediaInfo) {
-                mediainfo = meta.fullMediaInfo;
-            } else {
-                mediainfo = getMediainfoPictureFromDescr(meta.description, { mediumSel: meta.mediumSel }).mediainfo;
-            }
-            if (mediainfoContainer) setValue(mediainfoContainer, mediainfo.trim());
+            const content = buildNexusContent(meta, this.siteName, { mediaInfo: !!mediainfoContainer, screenshots: false });
+            if (mediainfoContainer) setValue(mediainfoContainer, content.mediaInfo);
 
             await selectDropdownOption('standard', 0, meta.standardSel || '1080p');
             await selectDropdownOption('videoCodec', 1, videoCodec);
@@ -400,7 +393,7 @@ export class MTeamEngine extends BaseEngine {
             }
             editor.focus();
             const dataTransfer = new DataTransfer();
-            dataTransfer.setData('text/plain', meta.description);
+            dataTransfer.setData('text/plain', content.description);
             const pasteEvent = new ClipboardEvent('paste', {
                 clipboardData: dataTransfer,
                 bubbles: true,

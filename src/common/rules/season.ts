@@ -5,7 +5,7 @@ import { TorrentMeta } from '../../types/TorrentMeta';
  * The leading boundary keeps audio tags such as `DTS5.1` from counting as a season.
  */
 export const isSeasonPackTitle = (title: string): boolean =>
-    /(?:^|[^A-Za-z0-9])S\d{1,4}(?!\d|[ ._-]?E\d)/i.test(title || '');
+    /(?:^|[^A-Za-z0-9])S\d{1,4}(?!\d|[ ._-]?EP?\d)/i.test(title || '');
 
 /** Whether the release belongs on a TV upload form instead of a movie one. */
 export const isSeriesRelease = (meta: Partial<TorrentMeta>): boolean =>

@@ -137,7 +137,9 @@ export function resolveNexusProfileValues(
     const descr = String(meta.description || '');
     const fullBlob = `${title}\n${smallDescr}\n${descr}\n${meta.fullMediaInfo || ''}`;
     const labels = getMetaLabels(meta as TorrentMeta);
-    const isDiy = Boolean(labels.diy || /DIY|@/i.test(title));
+    // `@Group` alone says nothing: encodes and WEB-DLs are named that way too.
+    const isDisc = meta.mediumSel === 'UHD' || meta.mediumSel === 'Blu-ray';
+    const isDiy = Boolean(labels.diy || (isDisc && (profile.discDiyByAt ? /DIY|@/i : /DIY/i).test(title)));
     const isDdp = /Dolby Digital Plus|E-?AC-?3/i.test(fullBlob) || /DD[P+]/i.test(title);
     const isAtmos = /Atmos/i.test(fullBlob);
     const isTrueHd = /True.?HD/i.test(fullBlob);
@@ -333,7 +335,7 @@ export function resolveNexusProfileValues(
     if (profile.processingByHdr) {
         const cfg = profile.processingByHdr;
         const val = labels.db
-            ? cfg.db
+            ? ((labels.hdr10 || labels.hdr10plus) && cfg.dbHdr) || cfg.db
             : labels.hdr10
                 ? cfg.hdr10
                 : labels.hdr10plus

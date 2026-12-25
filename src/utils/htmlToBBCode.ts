@@ -1,89 +1,154 @@
+const TEXT_NODE = 3;
+const ELEMENT_NODE = 1;
+const BOLD_TAGS = new Set(['b', 'strong']);
 
+/** Boilerplate boxes that sites add around every description (kept only if they hold MediaInfo). */
+const SITE_NOTICE = /温馨提示|郑重声明|您的保种|商业盈利|相关推荐|自动发布|仅供测试宽带|不用保种|本站仅负责连接|感谢发布者|转载请注意礼节/;
+const MEDIA_INFO = /Unique ID|Complete name|DISC INFO|Disc Title|Disc Label|\.MPLS|RELEASE.NAME/i;
+
+/** Convert a description to BBCode. `site` turns on that site's line-break quirks. */
 export function htmlToBBCode(element: Element | null, site?: string): string {
     if (!element) return '';
-    if (site !== undefined) {
-        return walkDOM(element, site);
-    }
-    return walkDOM(element);
+    const host = typeof window !== 'undefined' ? window.location?.hostname || '' : '';
+    return walk(element, { host, site });
 }
 
-function walkDOM(node: Node, site?: string): string {
-    if (node.nodeType === Node.TEXT_NODE) {
-        return node.textContent || '';
-    }
+interface WalkContext {
+    host: string;
+    site?: string;
+}
 
-    if (node.nodeType !== Node.ELEMENT_NODE) {
-        return '';
+function toHexColor(color: string): string {
+    const rgb = color.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i);
+    if (!rgb) return color;
+    return `#${rgb.slice(1).map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Surround non-empty content with a tag; empty content needs no markup. */
+function wrap(tag: string, content: string, value = ''): string {
+    if (!content.trim()) return content;
+    return `[${tag}${value ? `=${value}` : ''}]${content}[/${tag}]`;
+}
+
+function quote(content: string, title = ''): string {
+    return wrap('quote', content.trim(), title.trim());
+}
+
+function imageUrl(el: Element): string {
+    const lazy = el.getAttribute('data-src') || el.getAttribute('data-original') || '';
+    // `src` as a property is absolute; the attribute may be relative to the source site.
+    const loaded = (el as HTMLImageElement).src || el.getAttribute('src') || '';
+    const raw = lazy.trim() || (/^data:/i.test(loaded) ? '' : loaded);
+    if (!raw || /^https?:/i.test(raw)) return raw;
+    try {
+        return new URL(raw, el.ownerDocument?.baseURI).href;
+    } catch {
+        return raw;
     }
+}
+
+function applyStyles(el: HTMLElement, content: string): string {
+    const style = el.style;
+    if (!style) return content;
+    let out = content;
+    if (style.fontWeight === 'bold' || Number(style.fontWeight) >= 700) out = wrap('b', out);
+    if (style.fontStyle === 'italic') out = wrap('i', out);
+    if (/underline/.test(style.textDecoration || '')) out = wrap('u', out);
+    if (style.color) out = wrap('color', out, toHexColor(style.color));
+    return out;
+}
+
+function walk(node: Node, ctx: WalkContext): string {
+    if (node.nodeType === TEXT_NODE) return node.textContent || '';
+    if (node.nodeType !== ELEMENT_NODE) return '';
 
     const el = node as HTMLElement;
-    let content = '';
+    const tag = el.tagName.toLowerCase();
+    const { host } = ctx;
+    if (['script', 'style', 'legend'].includes(tag)) return '';
 
-    // Process children
-    Array.from(el.childNodes).forEach(child => {
-        if (site !== undefined) {
-            content += walkDOM(child, site);
-        } else {
-            content += walkDOM(child);
-        }
-    });
+    const has = (name: string) => el.classList?.contains(name) === true;
+    const children = () => Array.from(el.childNodes).map((child) => walk(child, ctx)).join('');
 
-    const tagName = el.tagName.toLowerCase();
+    if (BOLD_TAGS.has(tag)) return wrap('b', children());
 
-    switch (tagName) {
-        case 'b':
-        case 'strong':
-            return `[b]${content}[/b]`;
+    switch (tag) {
         case 'i':
         case 'em':
-            return `[i]${content}[/i]`;
+            return wrap('i', children());
         case 'u':
-            return `[u]${content}[/u]`;
+            return wrap('u', children());
         case 's':
         case 'strike':
-            return `[s]${content}[/s]`;
-        case 'img':
-            const src = el.getAttribute('src');
-            return src ? `[img]${src}[/img]` : content;
-        case 'a':
-            const href = el.getAttribute('href');
-            return href ? `[url=${href}]${content}[/url]` : content;
-        case 'blockquote':
+            return wrap('s', children());
+        case 'img': {
+            const src = imageUrl(el);
+            return !src || /pic\/hdl\.gif/.test(src) ? '' : `[img]${src}[/img]`;
+        }
+        case 'a': {
+            const content = children();
+            const raw = (el.getAttribute('href') || '').trim();
+            if (!content.trim() || !raw || /^(#|javascript:)/i.test(raw)) return content;
+            return `[url=${(el as HTMLAnchorElement).href || raw}]${content}[/url]`;
+        }
+        case 'font': {
+            let content = applyStyles(el, children());
+            const color = el.getAttribute('color');
+            const size = el.getAttribute('size');
+            const face = el.getAttribute('face');
+            if (color) content = wrap('color', content, color);
+            if (size) content = wrap('size', content, size);
+            if (face) content = wrap('font', content, face);
+            return content;
+        }
         case 'fieldset':
-            return `[quote]${content}[/quote]`;
-        case 'legend':
-            return '';
+        case 'blockquote': {
+            const text = el.textContent || '';
+            const notice = tag === 'fieldset' ? SITE_NOTICE : /勿作商用/;
+            if (notice.test(text) && !MEDIA_INFO.test(text)) return '';
+            return tag === 'blockquote' && /hudbt/i.test(host) ? children() : quote(children());
+        }
         case 'code':
         case 'pre':
-            return `[code]${content}[/code]`;
-        case 'br':
-            // Some sites use <br> for spacing, we can ignore it or convert to newline based on the site
-            if (site !== undefined && ['CMCT'].indexOf(site) >= 0) {
-                return '';
-            }
-            return '\n';
-        case 'p':
-        case 'div':
-            return `\n${content}\n`;
+            return wrap('code', children());
+        case 'br': {
+            if (ctx.site === 'CMCT') return '';
+            // NexusPHP writes `<br />` followed by a line feed: count that pair as one line break.
+            const next = el.nextSibling;
+            return next?.nodeType === TEXT_NODE && /^[ \t]*\r?\n/.test(next.textContent || '') ? '' : '\n';
+        }
+        case 'table': {
+            if (/u2\.dmhy/i.test(host)) return '';
+            if (/nexushd/i.test(host) && has('mediainfotabletable')) return '';
+            return /totheglory|bwtorrents/i.test(host) ? quote(children()) : children();
+        }
+        case 'td':
+            return /此处包含部分隐藏内容/.test(el.textContent || '') ? '' : applyStyles(el, children());
         case 'li':
-            return `[*]${content}\n`;
+            return `[*]${children()}\n`;
         case 'ul':
         case 'ol':
-            return `\n${content}\n`;
+            return `\n${children()}\n`;
+        case 'p':
+            if (/totheglory/i.test(host)) return '';
+            return /hdroute/i.test(host) && has('quoted') ? quote(children()) : `\n${applyStyles(el, children())}\n`;
+        case 'div': {
+            // NexusPHP code box: a "代码" title bar followed by the content.
+            if (has('codetop') || el.id === 'formatMediainfo') return '';
+            if (has('codemain')) {
+                const content = children();
+                return el.querySelector('table, fieldset') ? `\n${content}\n` : `\n${quote(content)}\n`;
+            }
+            if (/npupt/i.test(host) && has('well') && has('small')) return '';
+            if (/digitalcore/i.test(host) && has('quoted')) return quote(children());
+            if (/nexushd/i.test(host) && has('spoiler')) {
+                const head = (el.querySelector('.spoiler_head')?.textContent || '').trim();
+                const body = el.querySelector('.spoiler_body');
+                return body ? quote(walk(body, ctx), head === '隐藏内容' ? '' : head) : '';
+            }
+            return `\n${applyStyles(el, children())}\n`;
+        }
         default:
-            // Handle styles
-            if (el.style.fontWeight === 'bold' || Number(el.style.fontWeight) >= 700) {
-                content = `[b]${content}[/b]`;
-            }
-            if (el.style.fontStyle === 'italic') {
-                content = `[i]${content}[/i]`;
-            }
-            if (el.style.textDecoration === 'underline') {
-                content = `[u]${content}[/u]`;
-            }
-            if (el.style.color) {
-                content = `[color=${el.style.color}]${content}[/color]`;
-            }
-            return content;
+            return applyStyles(el, children());
     }
 }

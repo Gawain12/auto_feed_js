@@ -1,6 +1,6 @@
 import { AppSettings, FALLBACK_TMDB_API_KEY, SettingsService } from './SettingsService';
 import { SiteCatalogService } from './SiteCatalogService';
-import { LEGACY_DEFAULT_SEARCH_TEMPLATES, migrateDeadQuickSearchTemplates } from '../common/quickSearch';
+import { LEGACY_DEFAULT_SEARCH_TEMPLATES, migrateDeadQuickSearchTemplates, isSafeQuickSearchLine } from '../common/quickSearch';
 import { getUiText } from '../ui/i18n';
 
 /** What the original Auto-Feed shows on its settings page. Fields it did not render stay undefined. */
@@ -41,14 +41,6 @@ const isLegacyDefaultQuickSearch = (lines: string[]): boolean => {
     const withXthor = [...base.slice(0, tik), LEGACY_XTHOR, ...base.slice(tik)];
     const noUhd = (list: string[]) => list.filter((l) => !l.endsWith('>UHD</a>'));
     return [base, noUhd(base), withXthor, noUhd(withXthor)].some((list) => list.join('\n') === lines.join('\n'));
-};
-
-/** These lines become links on tracker pages: only take ones that open a website and carry no other markup. */
-const isSafeQuickSearchLine = (line: string): boolean => {
-    const href = line.match(/href=["']([^"']+)["']/i)?.[1];
-    if (href) return /^https?:\/\//i.test(href.trim());
-    const url = line.slice(line.indexOf('|') + 1).trim();
-    return /^https?:\/\//i.test(url) && !/[<>"']/.test(line);
 };
 
 /** Read the settings form the original script renders. It is the only place its options are visible to us. */
@@ -107,6 +99,12 @@ export function planLegacyImport(form: LegacySettingsForm, current: AppSettings)
             patch.favoriteSites = favorites;
             patch.enabledSites = Array.from(new Set([...current.enabledSites, ...favorites]));
         }
+    }
+
+    // The rows come in the order the user dragged them into. Never dragged = plain sorted keys.
+    const rows = form.sites.map((s) => s.name);
+    if (rows.join() !== rows.slice().sort().join()) {
+        patch.siteOrder = Array.from(new Set(rows.map(toNew))).filter((name) => targets.has(name));
     }
 
     const list = { ...current.showSearchOnList };
@@ -181,6 +179,7 @@ export function undoImport(current: AppSettings, changes: ReturnType<typeof diff
 const OPTION_LABELS: Partial<Record<SettingsKey, [string, string]>> = {
     enabledSites: ['启用站点', 'Enabled sites'],
     favoriteSites: ['常用站点', 'Favorite sites'],
+    siteOrder: ['站点排序', 'Site order'],
     quickSearchList: ['快速搜索', 'Quick search'],
     showSearchOnList: ['列表页快速搜索', 'List page quick search'],
     ptpShowDouban: ['PTP 豆瓣信息', 'PTP Douban info'],
@@ -198,13 +197,28 @@ const OPTION_LABELS: Partial<Record<SettingsKey, [string, string]>> = {
     tmdbApiKey: ['TMDB Key', 'TMDB key'],
     ptpImgApiKey: ['PTPImg Key', 'PTPImg key'],
     freeimageApiKey: ['Freeimage Key', 'Freeimage key'],
-    imgbbApiKey: ['ImgBB Key', 'ImgBB key']
+    imgbbApiKey: ['ImgBB Key', 'ImgBB key'],
+    doubanCookie: ['豆瓣 Cookie', 'Douban cookie'],
+    remoteServer: ['下载器', 'Download clients'],
+    quickSearchPresets: ['快速搜索预设', 'Quick search presets'],
+    autoDownloadAfterUpload: ['转载后自动下载种子', 'Download .torrent after upload'],
+    filterForwardTargetsByType: ['按站点内容类型过滤', 'Smart target filtering by type'],
+    enableRemoteSidebar: ['侧边栏', 'Sidebar'],
+    remoteSkipCheckingDefault: ['默认跳过校验', 'Skip file verification by default'],
+    remoteAskSkipConfirm: ['推送前询问确认', 'Choose verification mode before sending'],
+    remoteSidebarOpacity: ['侧边栏透明度', 'Sidebar opacity'],
+    settingsPanelOpacity: ['设置弹窗透明度', 'Settings opacity'],
+    popupOpacity: ['弹窗透明度', 'Popup opacity'],
+    maskOpacity: ['遮罩透明度', 'Backdrop opacity'],
+    toastOpacity: ['提示透明度', 'Toast opacity'],
+    uiLanguage: ['界面语言', 'Language']
 };
 
 /** One line per changed option for the confirmation. Keys are named but never shown. */
 export function describeChanges(changes: ReturnType<typeof diffSettings>, text: (zh: string, en: string) => string): string[] {
     return changes.map(({ key, after }) => {
         const label = text(...(OPTION_LABELS[key] || [key, key]));
+        if (key === 'siteOrder') return label;
         if (Array.isArray(after)) return `${label}: ${after.length}`;
         if (typeof after === 'boolean') return `${label}: ${after ? text('开', 'on') : text('关', 'off')}`;
         if (key === 'chdBaseUrl' || key === 'tlBaseUrl') return `${label}: ${String(after)}`;

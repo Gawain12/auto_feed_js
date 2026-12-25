@@ -5,7 +5,13 @@ import { SettingsService, AppSettings } from '../services/SettingsService';
 import { DEFAULT_QUICK_SEARCH_TEMPLATES, getQuickSearchPresetLabel } from '../common/quickSearch';
 import { SiteCatalogService } from '../services/SiteCatalogService';
 import { RemoteDownloadService } from '../services/RemoteDownloadService';
-import { i18n, SupportedLang } from './i18n';
+import { applySettingsBackup, serializeSettingsBackup, settingsBackupFilename } from '../services/settingsBackup';
+import { describeChanges, diffSettings } from '../services/LegacySettingsImportService';
+import { moveSite, sortBySiteOrder } from '../common/rules/siteOrder';
+import { getUiText, i18n, SupportedLang } from './i18n';
+
+const scriptVersion: string =
+    (typeof GM_info !== 'undefined' && GM_info?.script?.version) || (typeof __AUTOFEED_VERSION__ !== 'undefined' ? __AUTOFEED_VERSION__ : '5.x');
 
 export const App = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -45,6 +51,7 @@ export const App = () => {
         quickSearchPresets: [],
         enabledSites: [],
         favoriteSites: [],
+        siteOrder: [],
         showSearchOnList: {
             PTP: true,
             HDB: false,
@@ -79,6 +86,9 @@ export const App = () => {
     const [siteSearch, setSiteSearch] = useState('');
     const [showEnabledOnly, setShowEnabledOnly] = useState(false);
     const [showExperimentalSites, setShowExperimentalSites] = useState(false);
+    const [draggingSite, setDraggingSite] = useState<string | null>(null);
+    const siteDragCleanupRef = useRef<(() => void) | null>(null);
+    const suppressSiteClickRef = useRef(false);
     const settingsRef = useRef<AppSettings>(settings);
     const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
     const saveTimerRef = useRef<number | null>(null);
@@ -132,6 +142,7 @@ export const App = () => {
             window.removeEventListener('keydown', handleKey);
             window.removeEventListener('autofeed:open-settings', openSettings as any);
             if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+            siteDragCleanupRef.current?.();
         };
     }, []);
 
@@ -264,6 +275,42 @@ export const App = () => {
         return ok;
     };
 
+    const exportSettings = () => {
+        const url = URL.createObjectURL(new Blob([serializeSettingsBackup(settingsRef.current, scriptVersion)], { type: 'application/json' }));
+        // Kept out of the document: the tracker page must not see a link to the user's keys and passwords.
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = settingsBackupFilename();
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+
+    const filePickerRef = useRef<HTMLInputElement | null>(null);
+    // The input stays out of the document: the tracker page could read a file picked inside our panel.
+    const pickJsonFile = (onPick: (file: File) => void) => {
+        const input = document.createElement('input');
+        filePickerRef.current = input; // keep it alive while the dialog is open
+        input.type = 'file';
+        input.accept = '.json,application/json';
+        input.onchange = () => {
+            const file = input.files?.[0];
+            if (file) onPick(file);
+        };
+        input.click();
+    };
+
+    const importSettings = async (file: File) => {
+        const text = i18n[settingsRef.current.uiLanguage || 'zh'];
+        const result = applySettingsBackup(await file.text(), settingsRef.current);
+        if (!result) return alert(text.importInvalid);
+        const current = settingsRef.current;
+        const next = SettingsService.migrate(result.settings);
+        const lines = describeChanges(diffSettings(current, next).filter((c) => c.key !== 'schemaVersion'), getUiText(current.uiLanguage));
+        if (!lines.length) return alert(text.importSame);
+        if (result.skippedLines) lines.push(`(${result.skippedLines} ${text.importSkippedLines})`);
+        if (confirm(`${text.importConfirm}\n\n${lines.join('\n')}`)) await persistSettings(next);
+    };
+
     const setAndPersist = (next: AppSettings) => {
         void persistSettings(next);
     };
@@ -386,6 +433,87 @@ export const App = () => {
         patchSettings((cur) => ({ ...cur, enabledSites: Array.from(new Set([...(cur.enabledSites || []), ...coreNames])) }));
     };
     const clearAllSites = () => patchSettings({ enabledSites: [], favoriteSites: [] });
+
+    const orderedTargetSites = sortBySiteOrder(targetSites, settings.siteOrder);
+
+    /**
+     * Drag a site tile to reorder. Mouse: press and move. Touch: long-press first, so the list still scrolls.
+     * Listeners sit on the document because reordering re-inserts the pressed tile, which would end a pointer capture.
+     */
+    const startSiteDrag = (e: PointerEvent, name: string) => {
+        suppressSiteClickRef.current = false;
+        if (e.button !== 0 || !e.isPrimary) return;
+        siteDragCleanupRef.current?.();
+        const grid = (e.currentTarget as HTMLElement).closest('.af-grid');
+        const scroller = grid?.closest('.af-content');
+        if (!grid) return;
+
+        const isMouse = e.pointerType === 'mouse';
+        const start = { x: e.clientX, y: e.clientY };
+        const pointer = { ...start };
+        let active = false;
+        let frame = 0;
+        let holdTimer = 0;
+
+        const tick = () => {
+            if (scroller) {
+                const box = scroller.getBoundingClientRect();
+                if (pointer.y < box.top + 36) scroller.scrollTop -= 8;
+                else if (pointer.y > box.bottom - 36) scroller.scrollTop += 8;
+            }
+            const over = Array.from(grid.querySelectorAll<HTMLElement>('[data-site]')).find((el) => {
+                const b = el.getBoundingClientRect();
+                return pointer.x >= b.left && pointer.x <= b.right && pointer.y >= b.top && pointer.y <= b.bottom;
+            })?.dataset.site;
+            if (over && over !== name) {
+                patchSettings((cur) => ({
+                    ...cur,
+                    siteOrder: moveSite(sortBySiteOrder(targetSites, cur.siteOrder).map((s: any) => s.name), name, over)
+                }));
+            }
+            frame = window.requestAnimationFrame(tick);
+        };
+        const activate = () => {
+            active = true;
+            suppressSiteClickRef.current = true;
+            setDraggingSite(name);
+            frame = window.requestAnimationFrame(tick);
+        };
+        const finish = () => {
+            window.clearTimeout(holdTimer);
+            window.cancelAnimationFrame(frame);
+            document.removeEventListener('pointermove', onMove, true);
+            document.removeEventListener('pointerup', finish, true);
+            document.removeEventListener('pointercancel', finish, true);
+            document.removeEventListener('touchmove', onTouchMove, true);
+            siteDragCleanupRef.current = null;
+            if (active) setDraggingSite(null);
+        };
+        const onMove = (ev: PointerEvent) => {
+            if (ev.pointerId !== e.pointerId) return;
+            // The button was released outside the window.
+            if (isMouse && !(ev.buttons & 1)) return finish();
+            pointer.x = ev.clientX;
+            pointer.y = ev.clientY;
+            if (active) {
+                ev.preventDefault();
+                return;
+            }
+            if (Math.hypot(pointer.x - start.x, pointer.y - start.y) < 6) return;
+            if (isMouse) activate();
+            else finish();
+        };
+        const onTouchMove = (ev: TouchEvent) => {
+            if (active) ev.preventDefault();
+        };
+
+        document.addEventListener('pointermove', onMove, true);
+        document.addEventListener('pointerup', finish, true);
+        document.addEventListener('pointercancel', finish, true);
+        document.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
+        if (!isMouse) holdTimer = window.setTimeout(activate, 350);
+        siteDragCleanupRef.current = finish;
+    };
 
     // Components
     const CheckboxRow = ({ label, checked, onChange, desc }: { label: string, checked: boolean, onChange: () => void, desc?: string }) => (
@@ -528,7 +656,7 @@ export const App = () => {
                                 <div className="af-row">
                                     <span className="af-label">{t.version}</span>
                                     <span style={{ color: 'var(--af-text-secondary)' }}>
-                                        {`v${(typeof GM_info !== 'undefined' && GM_info?.script?.version) || (typeof __AUTOFEED_VERSION__ !== 'undefined' ? __AUTOFEED_VERSION__ : '5.x')}`}
+                                        {`v${scriptVersion}`}
                                     </span>
                                 </div>
                             </div>
@@ -611,6 +739,16 @@ export const App = () => {
                             <div className="af-card" style={{ padding: '14px 16px', color: '#4b5563', fontSize: '12px', lineHeight: '1.6' }}>
                                 <div>{t.languageHelp}</div>
                                 <div>{t.optionalEnhancementsHelp}</div>
+                            </div>
+                            <div className="af-card">
+                                <div className="af-card-header">{t.backup}</div>
+                                <div style={{ padding: '12px 16px' }}>
+                                    <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
+                                        <button type="button" className="af-btn" onClick={exportSettings}>{t.exportSettings}</button>
+                                        <button type="button" className="af-btn" onClick={() => pickJsonFile((file) => void importSettings(file))}>{t.importSettings}</button>
+                                    </div>
+                                    <div style={{ color: '#4b5563', fontSize: '12px', lineHeight: '1.7' }}>{t.backupHelp}</div>
+                                </div>
                             </div>
                             <div className="af-card">
                                 <div className="af-card-header">{t.legacyImport}</div>
@@ -768,17 +906,26 @@ export const App = () => {
                             const hay = `${site.name} ${site.description || ''} ${(site.keywords || []).join(' ')}`.toLowerCase();
                             return hay.includes(q);
                         };
-                        const coreSites = sortSites(targetSites.filter((s: any) => !s.experimental || enabledSet.has(s.name))).filter(matchFilter);
+                        const coreSites = orderedTargetSites.filter((s: any) => !s.experimental || enabledSet.has(s.name)).filter(matchFilter);
                         const experimentalSites = sortSites(targetSites.filter((s: any) => !!s.experimental && !enabledSet.has(s.name))).filter(matchFilter);
                         const expExpanded = showExperimentalSites || !!q;
 
-                        const renderTile = (site: any, keyPrefix = '', isFav = false) => {
+                        const renderTile = (site: any, keyPrefix = '', isFav = false, sortable = true) => {
                             const checked = isFav ? (settings.favoriteSites || []).includes(site.name) : enabledSet.has(site.name);
                             return (
                                 <div
                                     key={keyPrefix + site.name}
-                                    className="af-site-tile"
-                                    onClick={() => (isFav ? toggleFavoriteSite(site.name) : toggleSite(site.name))}
+                                    className={`af-site-tile${sortable && draggingSite === site.name ? ' af-dragging' : ''}`}
+                                    data-site={site.name}
+                                    onPointerDown={sortable ? (e) => startSiteDrag(e as unknown as PointerEvent, site.name) : undefined}
+                                    onContextMenu={(e) => { if (draggingSite) e.preventDefault(); }}
+                                    onClick={() => {
+                                        if (suppressSiteClickRef.current) {
+                                            suppressSiteClickRef.current = false;
+                                            return;
+                                        }
+                                        if (isFav) toggleFavoriteSite(site.name); else toggleSite(site.name);
+                                    }}
                                     style={{ background: checked ? 'rgba(0,113,227,0.1)' : undefined }}
                                     title={`${site.name}${site.description ? ` (${site.description})` : ''}${site.experimental ? (settings.uiLanguage === 'zh' ? ' [实验性/未完全测试]' : ' [Experimental / Untested]') : ''}`}
                                 >
@@ -787,6 +934,7 @@ export const App = () => {
                                         <span>{getSiteAbbr(site.name).slice(0, 1)}</span>
                                         {getSiteFavicon(site) ? (
                                             <img
+                                                draggable={false}
                                                 src={getSiteFavicon(site)}
                                                 onError={(e) => {
                                                     const img = e.currentTarget as HTMLImageElement;
@@ -821,6 +969,13 @@ export const App = () => {
                             <div className="af-card">
                                 <div className="af-card-header">{t.enabledSites}</div>
                                 <div style={{ padding: '0 10px 10px' }}>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '6px 6px 0', fontSize: '11px', color: '#6b7280' }}>
+                                        <span style={{ flex: '1 1 220px' }}>{t.siteOrderHint}</span>
+                                        <button className="af-btn" onClick={() => patchSettings({ siteOrder: sortSites(targetSites).map((s: any) => s.name) })}>{t.siteOrderByName}</button>
+                                        {!!settings.siteOrder?.length && (
+                                            <button className="af-btn" onClick={() => patchSettings({ siteOrder: [] })}>{t.siteOrderReset}</button>
+                                        )}
+                                    </div>
                                     <div className="af-grid">
                                         {coreSites.map((site: any) => renderTile(site))}
                                     </div>
@@ -859,7 +1014,7 @@ export const App = () => {
                                                     : 'Adapted from legacy rules without full live verification. Checked sites appear in the enabled list above; please report any mapping mismatches.'}
                                             </div>
                                             <div className="af-grid">
-                                                {experimentalSites.map((site: any) => renderTile(site, 'exp-'))}
+                                                {experimentalSites.map((site: any) => renderTile(site, 'exp-', false, false))}
                                             </div>
                                         </div>
                                     )}
@@ -870,7 +1025,7 @@ export const App = () => {
                                 <div className="af-card-header">{t.favoriteSites}</div>
                                 <div style={{ padding: '0 10px 10px' }}>
                                     <div className="af-grid">
-                                        {sortSites(targetSites.filter((s: any) => enabledSet.has(s.name))).map((site: any) => renderTile(site, 'fav-', true))}
+                                        {orderedTargetSites.filter((s: any) => enabledSet.has(s.name)).map((site: any) => renderTile(site, 'fav-', true))}
                                     </div>
                                 </div>
                             </div>
@@ -920,27 +1075,14 @@ export const App = () => {
                                         }}>
                                             {t.addClient}
                                         </button>
-                                        <label className="af-btn">
+                                        <button type="button" className="af-btn" onClick={() => pickJsonFile(async (file) => {
+                                            try {
+                                                setAndPersist({ ...settingsRef.current, remoteServer: JSON.parse(await file.text()) });
+                                                alert('Config loaded');
+                                            } catch { alert('Invalid JSON'); }
+                                        })}>
                                             {t.importJson}
-                                            <input
-                                                type="file"
-                                                style={{ display: 'none' }}
-                                                accept=".json"
-                                                onChange={(e) => {
-                                                    const f = e.currentTarget.files?.[0];
-                                                    if (!f) return;
-                                                    const r = new FileReader();
-                                                    r.onload = (ev) => {
-                                                        try {
-                                                            const json = JSON.parse(ev.target?.result as string);
-                                                            setAndPersist({ ...settingsRef.current, remoteServer: json });
-                                                            alert('Config loaded');
-                                                        } catch { alert('Invalid JSON'); }
-                                                    };
-                                                    r.readAsText(f);
-                                                }}
-                                            />
-                                        </label>
+                                        </button>
                                     </div>
 
                                     {settings.remoteServer && (

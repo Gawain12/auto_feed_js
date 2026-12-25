@@ -2,6 +2,7 @@ import { NexusPHPEngine } from '../NexusPHP';
 import { TorrentMeta } from '../../types/TorrentMeta';
 import { repeat } from '../../common/dom/repeat';
 import { getMetaLabels } from '../../common/rules/labels';
+import { matchTeamOption } from '../../common/dom/team';
 
 const retry = (fn: () => void, times = 8, delayMs = 220) => repeat(fn, times, delayMs);
 
@@ -131,9 +132,13 @@ export class HDHomeEngine extends NexusPHPEngine {
             const stdMap: Record<string, string> = { '8K': '10', '4K': '1', '1080p': '2', '1080i': '3', '720p': '4', SD: '5' };
             setVal('select[name="standard_sel"]', stdMap[std] || '2');
 
-            // 7. Processing (`processing_sel`: 1 Raw / 2 Encode) & Team (`team_sel`: 11 Other)
+            // 7. Processing (`processing_sel`: 1 Raw / 2 Encode) & Team (`team_sel`: named group, else 11 Other)
             setVal('select[name="processing_sel"]', ['UHD', 'Blu-ray', 'Remux', 'DVD'].includes(med) ? '1' : '2');
-            setVal('select[name="team_sel"]', '11');
+            const teamSel = document.querySelector<HTMLSelectElement>('select[name="team_sel"]');
+            if (teamSel) {
+                setVal('select[name="team_sel"]', '11');
+                matchTeamOption(teamSel, title);
+            }
 
             // 8. Tags (untouched `ybyp` + effects subtitles `tx`)
             try {

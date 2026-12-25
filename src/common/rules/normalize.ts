@@ -1,10 +1,11 @@
 import { TorrentMeta } from '../../types/TorrentMeta';
 import { getAudioCodecSel, getCodecSel, getMediumSel, getStandardSel, getType } from './text';
-import { cleanMediaInfoText, getMediainfoPictureFromDescr } from './media';
+import { cleanMediaInfoText, getFullSizeImageUrl, getMediainfoPictureFromDescr } from './media';
 import { getSmallDescrFromDescr, getSourceSelFromDescr } from './helpers';
-import { addThanks } from './teams';
+import { dropQuotes, withThanks } from './teams';
 import { dealWithTitle, dealWithSubtitle } from './title';
 import { extractDoubanId, extractImdbId, extractTmdbId, matchLink } from './links';
+import { formatTitleForSite } from './siteTitle';
 import { rebuildReleaseTitleFromMedia } from './titleRebuild';
 
 const MEDIAINFO_TITLE_REWRITE_TARGETS = new Set([
@@ -28,6 +29,16 @@ const MEDIAINFO_TITLE_REWRITE_TARGETS = new Set([
     'NanYang',
     'iTS'
 ]);
+
+/** Targets that expect the original screenshots instead of the image host's thumbnails. */
+const FULL_SIZE_IMAGE_TARGETS = new Set([
+    'CMCT', 'HaiDan', 'HDDolby', 'PTLGS', '财神', 'LuckPT', 'MTeam', 'PTP', 'SC', 'ANT', 'TVV', 'GPW', 'CG'
+]);
+
+function useFullSizeImages(descr: string): string {
+    return descr.replace(/\[img\](.*?)\[\/img\]/gi, (tag, url: string) =>
+        /hdbits\.org/i.test(url) ? tag : `[img]${getFullSizeImageUrl(url.trim())}[/img]`);
+}
 
 function getBlurayNameFromDescr(descr: string, name: string, currentName?: string): string {
     let tempTitle = '';
@@ -128,7 +139,7 @@ function getPrimaryAudioCodecSel(blob: string): string {
     return getAudioCodecSel(section);
 }
 
-function applyMediaInfoDrivenTitleRewrite(out: TorrentMeta, forwardSite?: string): void {
+function applyMediaInfoDrivenTitleRewrite(out: TorrentMeta, forwardSite: string | undefined, stage: 'source' | 'target'): void {
     if (!forwardSite || !MEDIAINFO_TITLE_REWRITE_TARGETS.has(forwardSite)) return;
     if (!out.title) return;
     if (out.type && /音乐|书籍|软件|游戏/i.test(out.type)) return;
@@ -152,7 +163,10 @@ function applyMediaInfoDrivenTitleRewrite(out: TorrentMeta, forwardSite?: string
         name = name.replace(/\.(mkv|mp4|m2ts|avi|ts)$/i, '');
         name = name.replace(/\.(?!\d)/g, ' ').replace(/[_]+/g, ' ').replace(/ +/g, ' ').trim();
     }
-    name = name.replace(/DDPA?/gi, 'DD+').replace(/\bAC-?3\b/gi, 'DD').replace(/DTS(\d+(?:\.\d+)?)/gi, 'DTS $1');
+    // These spellings are HDB's own; other trackers keep the release name's.
+    const forHdb = forwardSite === 'HDB' && stage === 'target';
+    const usesDdPlus = /DD\+/.test(name);
+    if (forHdb) name = name.replace(/DDPA?/gi, 'DD+').replace(/\bAC-?3\b/gi, 'DD').replace(/DTS(\d+(?:\.\d+)?)/gi, 'DTS $1');
     name = name.replace(/[\\/]+/g, ' ').replace(/\.(mkv|mp4|m2ts|avi|ts)$/i, '').trim();
 
     // Generic rebuild path: if title is incomplete (missing resolution/medium/audio) and media blocks are present,
@@ -167,7 +181,7 @@ function applyMediaInfoDrivenTitleRewrite(out: TorrentMeta, forwardSite?: string
                 { title: name, description: out.description || '', fullMediaInfo: out.fullMediaInfo || '' },
                 { defaultGroup: '' }
             );
-            if (rebuilt) name = rebuilt;
+            if (rebuilt) name = forHdb || usesDdPlus ? rebuilt : rebuilt.replace(/DD\+/g, 'DDP');
         }
     } catch {}
 
@@ -234,7 +248,7 @@ function applyMediaInfoDrivenTitleRewrite(out: TorrentMeta, forwardSite?: string
         }
     } catch {}
 
-    name = name.replace(/(WEB-DL|Blu-?ray|Bluray|HDTV)[ .](1080p|4K|2160p|720p|480p)/i, '$2 $1');
+    if (forHdb) name = name.replace(/(WEB-DL|Blu-?ray|Bluray|HDTV)[ .](1080p|4K|2160p|720p|480p)/i, '$2 $1');
     // Fix malformed patterns produced by noisy source names, e.g. "DTS5.1-HD MA5 1".
     name = name
         .replace(/DTS\s*(2\.0|1\.0|5\.1|7\.1)\s*-\s*HD\s*MA\s*(2\.0|1\.0|5\.1|7\.1)?/i, (_m, ch1) => `DTS-HD MA ${ch1}`)
@@ -247,7 +261,7 @@ function applyMediaInfoDrivenTitleRewrite(out: TorrentMeta, forwardSite?: string
         .replace(/\b(DTS[- .]?HD\s*MA)\s+(?:MA|Master(?:\s*Audio)?)(?=\b|-)/i, '$1')
         .replace(/\b(DTS[- .]?HD\s*HR)\s+(?:HR|HRA|High(?:\s*Resolution)?)(?=\b|-)/i, '$1');
 
-    if (out.type === '剧集' || out.type === '综艺' || out.type === '纪录') {
+    if (forHdb && (out.type === '剧集' || out.type === '综艺' || out.type === '纪录')) {
         const years = name.match(/(19|20)\d{2}[^pP]/g);
         if (years?.[0]) {
             name = name.replace(years[0], ' ');
@@ -271,23 +285,11 @@ function applyAtmosTokenIntoTitle(out: TorrentMeta): void {
         .trim();
 }
 
-function applyBluTitleNormalize(out: TorrentMeta): void {
-    // Ported from legacy_extract/sites/BLU.js (Snippet 16).
-    let name = out.title || '';
-    if (!name) return;
-    name = name.replace(/Remux/i, 'REMUX');
-    name = name.replace(/(Atmos)(.*?)(TrueHD)(.*?)(7\.1)/i, '$2$3 $5 $1').replace(/ +/g, ' ').trim();
-    if (name.match(/DV HDR/i)) {
-        name = name.replace(/(1080|2160)[pi]/i, (m) => `Hybrid ${m}`);
-    }
-    name = name.replace(/DDP/gi, 'DD+');
-    name = name.replace(/(DD\+|DD|AAC|TrueHD|DTS\.HD.?MA|DTS\.HD.?HR|DTS\.HD|DTS|L?PCM|FLAC)(.*?)(5\.1|2\.0|7\.1|1\.0)/i, '$1 $3');
-    name = name.replace(/(WEB-DL)(.*?)(AVC|x264|H264)/i, '$1$2H.264');
-    name = name.replace(/(WEB-DL)(.*?)(HEVC|x265|H265)/i, '$1$2H.265');
-    out.title = name.replace(/ +/g, ' ').trim();
-}
-
-export function normalizeMeta(meta: TorrentMeta, forwardSite?: string): TorrentMeta {
+/**
+ * Clean up a parsed release. `stage` is 'source' when run on the page being read; naming rules of
+ * `forwardSite` and its picture links only apply when that site is the one being filled in.
+ */
+export function normalizeMeta(meta: TorrentMeta, forwardSite?: string, stage: 'source' | 'target' = 'target'): TorrentMeta {
     const out: TorrentMeta = { ...meta };
     let descr = out.description || '';
 
@@ -517,28 +519,23 @@ export function normalizeMeta(meta: TorrentMeta, forwardSite?: string): TorrentM
     }
 
     try {
-        if (descr.match(/\[quote\].*?官组作品.*?\n?\[\/quote\]/g)?.length && (descr.match(/\[quote\].*?官组作品.*?\n?\[\/quote\]/g)?.length || 0) >= 2) {
-            descr = descr.split(/\[quote\].*?官组作品.*?\n?\[\/quote\]/g).pop() || descr;
-            descr = addThanks(descr, out.title || '');
-        }
+        if ((descr.match(/官组作品/g)?.length || 0) >= 2) descr = withThanks(dropQuotes(descr, /官组作品/), out.title || '');
     } catch {}
+
+    if (forwardSite && stage === 'target' && FULL_SIZE_IMAGE_TARGETS.has(forwardSite)) descr = useFullSizeImages(descr);
 
     descr = descr.trim();
 
     out.description = descr;
     try {
-        applyMediaInfoDrivenTitleRewrite(out, forwardSite);
+        applyMediaInfoDrivenTitleRewrite(out, forwardSite, stage);
     } catch {}
-    if (forwardSite === 'BLU') {
-        try {
-            applyBluTitleNormalize(out);
-        } catch {}
-    }
     if (forwardSite === 'BLU' || forwardSite === 'Audiences' || forwardSite === 'Tik' || forwardSite === 'Aither') {
         try {
             applyAtmosTokenIntoTitle(out);
         } catch {}
     }
+    if (forwardSite && stage === 'target') out.title = formatTitleForSite(out, forwardSite);
     if (!out.type && out.title) out.type = getType(out.title);
     return out;
 }

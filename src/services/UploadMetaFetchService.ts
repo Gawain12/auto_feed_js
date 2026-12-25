@@ -7,6 +7,7 @@ import { GMAdapter } from './GMAdapter';
 import { TorrentService } from './TorrentService';
 import { TorrentMeta } from '../types/TorrentMeta';
 import { isChineseNexusSite } from './SiteCatalogService';
+import { pickPublishedDownloadLink } from '../common/rules/pages';
 import { extractDoubanId, extractImdbId } from '../common/rules/links';
 import { getSourceSelFromDescr } from '../common/rules/helpers';
 import { dispatchFormEvents } from '../common/dom/form';
@@ -441,26 +442,40 @@ export class AutoDownloadAfterUploadService {
                     createdAt: Date.now(),
                     title: meta?.title || ''
                 };
-                GMAdapter.setValue(this.KEY, JSON.stringify(pending)).catch(() => {});
+                this.savePending(pending);
             },
             true
         );
+    }
+
+    // Kept per tab: several favorites can be published at once, and browsing in another tab must not trigger it.
+    private static savePending(pending: PendingAutoDownload | null) {
+        try {
+            if (pending) sessionStorage.setItem(this.KEY, JSON.stringify(pending));
+            else sessionStorage.removeItem(this.KEY);
+        } catch {}
     }
 
     static async tryAutoDownload(adapter: BaseEngine, isUploadLikePage: boolean) {
         const settings = await SettingsService.load();
         const text = getUiText(settings.uiLanguage);
         if (!settings.autoDownloadAfterUpload) return;
-        if (isUploadLikePage) return;
+        // HDT and HDSpace report success on the upload page itself.
+        if (isUploadLikePage && !/Upload successful! The torrent has been added/i.test(document.body?.textContent || '')) {
+            // Back on the form or an error page: nothing was published. AvistaZ publishes in two steps, both on upload pages.
+            if (!['AvistaZ', 'CinemaZ', 'PrivateHD'].includes(adapter.siteName) || this.findLikelyUploadForm()) this.savePending(null);
+            return;
+        }
 
-        const raw = await GMAdapter.getValue<string | null>(this.KEY, null);
+        let raw: string | null = null;
+        try { raw = sessionStorage.getItem(this.KEY); } catch {}
         if (!raw) return;
 
         let pending: PendingAutoDownload | null = null;
         try {
             pending = JSON.parse(raw) as PendingAutoDownload;
         } catch {
-            await GMAdapter.deleteValue(this.KEY);
+            this.savePending(null);
             return;
         }
 
@@ -468,7 +483,7 @@ export class AutoDownloadAfterUploadService {
 
         const now = Date.now();
         if (!pending.createdAt || now - pending.createdAt > this.TTL_MS) {
-            await GMAdapter.deleteValue(this.KEY);
+            this.savePending(null);
             return;
         }
 
@@ -479,7 +494,7 @@ export class AutoDownloadAfterUploadService {
 
         const tries = Number(pending.tries || 0);
         if (tries >= this.MAX_TRIES) {
-            await GMAdapter.deleteValue(this.KEY);
+            this.savePending(null);
             return;
         }
 
@@ -491,24 +506,24 @@ export class AutoDownloadAfterUploadService {
         if (!downloadUrl) {
             pending.tries = tries + 1;
             pending.lastTriedAt = now;
-            await GMAdapter.setValue(this.KEY, JSON.stringify(pending));
+            this.savePending(pending);
             return;
         }
 
         pending.lastTriedAt = now;
-        await GMAdapter.setValue(this.KEY, JSON.stringify(pending));
+        this.savePending(pending);
 
         const safe = TorrentService.normalizeTorrentName(pending.title || document.title || adapter.siteName) || 'autofeed';
         const filename = safe.endsWith('.torrent') ? safe : `${safe}.torrent`;
 
         try {
             await this.downloadTorrent(downloadUrl, filename);
-            await GMAdapter.deleteValue(this.KEY);
+            this.savePending(null);
             this.toast(text("已自动下载种子", "Torrent file downloaded"), 'ok');
         } catch (e) {
             pending.tries = tries + 1;
             pending.lastTriedAt = now;
-            await GMAdapter.setValue(this.KEY, JSON.stringify(pending));
+            this.savePending(pending);
             this.toast(text("自动下载失败（稍后可刷新重试）", "Torrent download failed. Refresh the page to try again."), 'err');
         }
     }
@@ -525,35 +540,9 @@ export class AutoDownloadAfterUploadService {
     }
 
     private static findTorrentDownloadUrl(): string | null {
-        const anchors = Array.from(document.querySelectorAll('a[href]')) as HTMLAnchorElement[];
-        const candidates = anchors
-            .map((a) => {
-                const href = a.getAttribute('href') || '';
-                if (!href) return null;
-                const text = (a.textContent || '').trim();
-                const cls = (a.getAttribute('class') || '').toLowerCase();
-                let score = 0;
-                if (/download\.php/i.test(href)) score += 4;
-                if (/download\.php\?.*id=\d+/i.test(href)) score += 5;
-                if (/torrents\/download/i.test(href)) score += 6;
-                if (/\/download\/\d+/i.test(href)) score += 3;
-                if (/\.torrent(\?|$)/i.test(href)) score += 4;
-                if (/download|下载|种子/i.test(text)) score += 2;
-                if (cls.includes('download')) score += 1;
-                if ((a as any).download) score += 1;
-                return { a, href, score };
-            })
-            .filter(Boolean) as { a: HTMLAnchorElement; href: string; score: number }[];
-
-        if (!candidates.length) return null;
-        candidates.sort((x, y) => y.score - x.score);
-        const best = candidates[0];
-
-        try {
-            return new URL(best.href, window.location.href).href;
-        } catch {
-            return best.href;
-        }
+        const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))
+            .map((a) => ({ href: a.getAttribute('href') || '', text: (a.textContent || '').trim() }));
+        return pickPublishedDownloadLink(links, window.location.href);
     }
 
     private static async downloadTorrent(url: string, filename: string): Promise<void> {

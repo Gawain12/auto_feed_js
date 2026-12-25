@@ -305,3 +305,12 @@ export const renderQuickSearchHtml = (
     const links = items.map((it) => `<a href="${esc(it.url)}" target="_blank"${linkStyle}>${esc(it.name)}</a>`).join(separator);
     return `<div${align} style="${style}" class="${className}"><font color="${fontColor}">${label}${links}</font></div>`;
 };
+
+/** These lines become links on tracker pages: only take ones that open a website and carry no other markup. */
+export const isSafeQuickSearchLine = (line: string): boolean => {
+    if (line.trim().startsWith('#')) return true; // disabled by the user, never rendered
+    const href = line.match(/href=["']([^"']+)["']/i)?.[1];
+    if (href) return /^https?:\/\//i.test(href.trim());
+    const url = line.slice(line.indexOf('|') + 1).trim();
+    return /^https?:\/\//i.test(url) && !/[<>"']/.test(url) && !/[<>]/.test(line);
+};

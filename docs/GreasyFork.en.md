@@ -40,6 +40,11 @@ For Tik’s `Film Aspect Ratio` field, Auto-Feed tries IMDb and Wikidata automat
 
 Full release notes are available on [GitHub Releases](https://github.com/Gawain12/auto_feed_js/releases) and in [CHANGELOG.md](https://github.com/Gawain12/auto_feed_js/blob/refactor-dev/CHANGELOG.md).
 
+### v5.2.3
+- Export and import all settings, drag sites to reorder them, and open all favorite sites in one click.
+- Fill the site-specific tags of 60+ Chinese trackers, and correct how descriptions, MediaInfo, screenshots, titles and dropdowns are filled.
+- Fix the torrent not being downloaded automatically after publishing.
+
 ### v5.2.2
 - Added one-click import of settings from the original Auto-Feed.
 - Fixed the PTP group name position "Before" having no effect; CHD now supports regional backup domains.

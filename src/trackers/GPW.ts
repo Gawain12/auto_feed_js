@@ -1,3 +1,4 @@
+import { getMetaLabels } from '../common/rules/labels';
 import $ from 'jquery';
 import { TorrentMeta } from '../types/TorrentMeta';
 import { SiteConfig } from '../types/SiteConfig';
@@ -245,7 +246,7 @@ export class GPWEngine extends GazelleEngine {
             if (sourceValue !== 'Blu-ray') return '';
             if ((meta.mediumSel || '').toLowerCase() === 'encode') return 'Encode';
             if ((meta.mediumSel || '').toLowerCase() === 'remux') return 'Remux';
-            if (/DIY|@/i.test(titleBlob)) return 'DIY';
+            if (getMetaLabels(meta).diy || /DIY/i.test(titleBlob)) return 'DIY';
             return 'Untouched';
         })();
         const processingOther = (() => {

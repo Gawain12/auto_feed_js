@@ -40,6 +40,11 @@ Auto-Feed 用于在支持的 PT 站点之间整理和转发种子信息：从种
 
 完整更新记录见 [GitHub Releases](https://github.com/Gawain12/auto_feed_js/releases) 与 [CHANGELOG.md](https://github.com/Gawain12/auto_feed_js/blob/refactor-dev/CHANGELOG.md)。
 
+### v5.2.3
+- 新增导出 / 导入全部设置、站点拖动排序、一键打开常用站点。
+- 补齐 60 多个中文站的专属标签，修正简介、MediaInfo、截图、标题和下拉选项的填写。
+- 修复发布后不会自动下载种子的问题。
+
 ### v5.2.2
 - 新增从老版 Auto-Feed 一键导入设置。
 - 修复 PTP 组名位置选择「前」不生效的问题，CHD 支持地区备用域名。

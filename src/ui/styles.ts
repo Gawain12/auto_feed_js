@@ -349,6 +349,11 @@ export const appleStyles = `
 .af-site-tile:hover {
     background: #e5e5e7;
 }
+.af-site-tile.af-dragging {
+    opacity: 0.55;
+    cursor: grabbing;
+    outline: 2px solid #0071e3;
+}
 .af-site-check {
     position: absolute;
     top: 2px;

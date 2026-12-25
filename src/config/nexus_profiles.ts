@@ -113,6 +113,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         ]
     },
     "PThome": {
+        "discDiyByAt": true,
         "type": {
             "selector": "type",
             "map": {
@@ -586,6 +587,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "19",
             "map": {
                 "Atmos": "1",
                 "DTS-X": "3",
@@ -1287,6 +1289,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "8K": "6",
                 "4K": "7",
@@ -1722,6 +1725,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "4",
             "map": {
                 "8K": "4",
                 "4K": "3",
@@ -1793,6 +1797,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[1]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -1822,6 +1827,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[1]",
+            "defaultValue": "6",
             "map": {
                 "4K": "5",
                 "1080p": "1",
@@ -2004,6 +2010,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         }
     },
     "WT-Sakura": {
+        "discDiyByAt": true,
         "type": {
             "selector": "type",
             "map": {
@@ -2415,6 +2422,16 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                },
+                {
+                    "pattern": "hd.?dvd",
+                    "value": "2"
+                }
+            ],
             "map": {
                 "UHD": "11",
                 "Blu-ray": "1",
@@ -2428,6 +2445,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -2441,6 +2459,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "16",
             "map": {
                 "Atmos": "8",
                 "DTS-X": "2",
@@ -2472,6 +2491,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "source": {
             "selector": "source_sel[4]",
+            "defaultValue": "6",
             "map": {
                 "大陆": "7",
                 "香港": "2",
@@ -2492,6 +2512,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "407",
+                "有声小说": "407",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "403",
@@ -3145,6 +3167,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -3161,6 +3185,13 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
+            "defaultValue": "12",
             "map": {
                 "UHD": "11",
                 "Blu-ray": "1",
@@ -3174,6 +3205,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -3187,6 +3219,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "7",
             "map": {
                 "Atmos": "13",
                 "DTS-X": "7",
@@ -3829,6 +3862,12 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
             "map": {
                 "UHD": "1",
                 "Blu-ray": "1",
@@ -3841,6 +3880,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "10",
                 "X265": "10",
@@ -4354,6 +4394,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
     "PTzone": {
         "type": {
             "selector": "type",
+            "defaultValue": "408",
             "map": {
                 "电影": "401",
                 "剧集": "402",
@@ -4371,6 +4412,12 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "6"
+                }
+            ],
             "map": {
                 "UHD": "10",
                 "Blu-ray": "1",
@@ -4384,6 +4431,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -4397,6 +4445,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "7",
             "map": {
                 "Atmos": "14",
                 "DTS-X": "7",
@@ -4504,6 +4553,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -4580,6 +4630,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "8K": "1",
                 "4K": "2",
@@ -5100,6 +5151,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -5116,6 +5169,13 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
+            "defaultValue": "9",
             "map": {
                 "UHD": "10",
                 "Blu-ray": "1",
@@ -5129,6 +5189,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -5160,6 +5221,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -5176,6 +5239,13 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
+            "defaultValue": "9",
             "map": {
                 "UHD": "1",
                 "Blu-ray": "1",
@@ -5189,6 +5259,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -5336,6 +5407,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "11",
             "map": {
                 "4K": "5",
                 "1080p": "8",
@@ -5484,6 +5556,16 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "7"
+                },
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
             "map": {
                 "UHD": "1",
                 "Blu-ray": "1",
@@ -5497,6 +5579,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "11",
                 "X265": "10",
@@ -5510,6 +5593,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "7",
             "map": {
                 "8K": "0",
                 "4K": "5",
@@ -5582,6 +5666,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "9",
             "map": {
                 "8K": "8",
                 "4K": "7",
@@ -5614,6 +5699,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -5630,6 +5717,17 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "7"
+                },
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
+            "defaultValue": "10",
             "map": {
                 "UHD": "2",
                 "Blu-ray": "1",
@@ -5643,6 +5741,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "2",
                 "X265": "2",
@@ -5656,6 +5755,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "16",
             "map": {
                 "Atmos": "12",
                 "DTS-X": "16",
@@ -5696,6 +5796,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -5712,6 +5814,12 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "7"
+                }
+            ],
             "map": {
                 "UHD": "10",
                 "Blu-ray": "1",
@@ -5725,6 +5833,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -5738,6 +5847,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "16",
             "map": {
                 "Atmos": "10",
                 "DTS-X": "16",
@@ -5777,6 +5887,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
     "下水道": {
         "type": {
             "selector": "type",
+            "defaultValue": "409",
             "map": {
                 "电影": "401",
                 "剧集": "402",
@@ -5794,6 +5905,17 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "defaultValue": "16",
+            "titleOverrides": [
+                {
+                    "pattern": "hd.?dvd",
+                    "value": "2"
+                },
+                {
+                    "pattern": "minihd",
+                    "value": "4"
+                }
+            ],
             "map": {
                 "UHD": "1",
                 "Blu-ray": "1",
@@ -5807,6 +5929,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -5820,6 +5943,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "7",
             "map": {
                 "Atmos": "11",
                 "DTS-X": "7",
@@ -5860,6 +5984,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "406",
                 "动漫": "403",
@@ -5876,6 +6002,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "defaultValue": "10",
             "map": {
                 "UHD": "6",
                 "Blu-ray": "1",
@@ -5889,6 +6016,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "2",
                 "X265": "2",
@@ -5902,6 +6030,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "13",
             "map": {
                 "Atmos": "1",
                 "DTS-X": "13",
@@ -5951,6 +6080,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -5980,6 +6111,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "6",
             "map": {
                 "H265": "2",
                 "X265": "2",
@@ -5993,6 +6125,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "9",
             "map": {
                 "Atmos": "1",
                 "DTS-X": "9",
@@ -6127,6 +6260,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "419",
                 "电影": "404",
                 "剧集": "405",
                 "动漫": "407",
@@ -6139,6 +6273,12 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
             "map": {
                 "UHD": "1",
                 "Blu-ray": "1",
@@ -6152,6 +6292,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "5",
                 "X265": "5",
@@ -6182,6 +6323,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "410",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -6198,6 +6341,12 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "2"
+                }
+            ],
             "map": {
                 "UHD": "1",
                 "Blu-ray": "1",
@@ -6242,6 +6391,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "410",
+                "有声小说": "410",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -6258,6 +6409,12 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "6"
+                }
+            ],
             "map": {
                 "UHD": "10",
                 "Blu-ray": "1",
@@ -6271,6 +6428,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -6284,6 +6442,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "15",
             "map": {
                 "Atmos": "8",
                 "DTS-X": "15",
@@ -6417,6 +6576,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -6433,6 +6594,13 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "7"
+                }
+            ],
+            "defaultValue": "11",
             "map": {
                 "UHD": "2",
                 "Blu-ray": "1",
@@ -6446,6 +6614,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "2",
                 "X265": "7",
@@ -6459,7 +6628,9 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "7",
             "map": {
+                "OPUS": "18",
                 "Atmos": "16",
                 "DTS-X": "7",
                 "DTS-HDMA:X 7.1": "7",
@@ -6587,6 +6758,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "409",
+                "有声小说": "409",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -6603,6 +6776,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "defaultValue": "16",
             "map": {
                 "UHD": "2",
                 "Blu-ray": "1",
@@ -6616,6 +6790,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "2",
                 "X265": "2",
@@ -6629,6 +6804,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "11",
             "map": {
                 "Atmos": "9",
                 "DTS-X": "11",
@@ -6651,6 +6827,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "7",
             "map": {
                 "8K": "6",
                 "4K": "5",
@@ -6668,6 +6845,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "403",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "404",
@@ -6684,6 +6862,12 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "3"
+                }
+            ],
             "map": {
                 "UHD": "9",
                 "Blu-ray": "7",
@@ -6711,6 +6895,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "audio": {
             "selector": "audiocodec_sel[4]",
             "map": {
+                "OPUS": "6",
                 "Atmos": "0",
                 "DTS-X": "0",
                 "DTS-HDMA:X 7.1": "0",
@@ -6749,6 +6934,17 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
     "自然": {
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "10"
+                },
+                {
+                    "pattern": "minibd",
+                    "value": "11"
+                }
+            ],
+            "defaultValue": "6",
             "map": {
                 "UHD": "1",
                 "Blu-ray": "8",
@@ -6762,6 +6958,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -6775,7 +6972,9 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "17",
             "map": {
+                "OPUS": "16",
                 "Atmos": "5",
                 "DTS-X": "1",
                 "DTS-HDMA:X 7.1": "17",
@@ -6797,6 +6996,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "7",
             "map": {
                 "8K": "1",
                 "4K": "2",
@@ -6815,6 +7015,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "402",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -6831,6 +7032,16 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "7"
+                },
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
             "map": {
                 "UHD": "1",
                 "Blu-ray": "1",
@@ -6844,6 +7055,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -6948,6 +7160,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "standard": {
             "selector": "standard_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "8K": "7",
                 "4K": "6",
@@ -7069,6 +7282,8 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         "type": {
             "selector": "type",
             "map": {
+                "短剧": "402",
+                "有声小说": "411",
                 "电影": "401",
                 "剧集": "402",
                 "动漫": "405",
@@ -7085,6 +7300,16 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "medium": {
             "selector": "medium_sel[4]",
+            "titleOverrides": [
+                {
+                    "pattern": "dvdrip",
+                    "value": "7"
+                },
+                {
+                    "pattern": "minibd",
+                    "value": "4"
+                }
+            ],
             "map": {
                 "UHD": "10",
                 "Blu-ray": "1",
@@ -7098,6 +7323,7 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "codec": {
             "selector": "codec_sel[4]",
+            "defaultValue": "5",
             "map": {
                 "H265": "6",
                 "X265": "6",
@@ -7111,7 +7337,9 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
         },
         "audio": {
             "selector": "audiocodec_sel[4]",
+            "defaultValue": "7",
             "map": {
+                "OPUS": "18",
                 "Atmos": "9",
                 "DTS-X": "7",
                 "DTS-HDMA:X 7.1": "7",
@@ -7423,6 +7651,13 @@ export const NEXUS_FILL_PROFILES: Record<string, NexusFillProfile> = {
                 "4K": "r4",
                 "8K": "r5"
             }
+        },
+        "processingByHdr": {
+            "selector": "tr_hdr",
+            "db": "h1",
+            "dbHdr": "h3",
+            "hdr10": "h2",
+            "hdr10plus": "h2"
         },
         "team": {
             "selector": "tr_team",

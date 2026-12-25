@@ -73,3 +73,45 @@ export function loadLegacyRules(file = LEGACY_PATH): LegacyRules | null {
     // Objects created inside the VM have a foreign prototype; rebuild them in this realm.
     return { ...call, getLabel: (t: string) => JSON.parse(call.getLabel(t)) } as LegacyRules;
 }
+
+export interface LegacyTagInput {
+    site: string;
+    labels: Record<string, boolean>;
+    name: string;
+    smallDescr: string;
+    descr: string;
+    type: string;
+    medium: string;
+    audio: string;
+    standard: string;
+    source: string;
+}
+
+/** Runs the legacy per-site tag `switch` against recorded checkboxes; returns `name=value` of every box it ticks. */
+export function loadLegacyTagger(file = LEGACY_PATH): ((input: LegacyTagInput) => string[]) | null {
+    if (!existsSync(file)) return null;
+    const source = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    const body = sliceBetween(source, "switch (forward_site){\n                case 'PTer':", '        } catch (err) {');
+    const run = vm.runInNewContext(`(function (forward_site, raw_info, labels, ticked) {
+        const box = (name) => ({ set checked(on) { if (on) ticked.push(name + '=1'); } });
+        const document = {
+            getElementById: box,
+            getElementsByName: (name) => Object.assign([], { tagName: name, 0: box(name), 4: box(name + '4'), 5: box(name + '5') })
+        };
+        const check_label = (nodes, value) => { ticked.push(nodes.tagName + '=' + value); };
+        const $ = (selector) => ({
+            length: 1,
+            val: () => '',
+            attr: () => { const m = selector.match(/name="(.+?)"\\]\\[value="?(\\w+)/); if (m) ticked.push(m[1] + '=' + m[2]); }
+        });
+        ${body}
+    })`) as (site: string, raw: Record<string, string>, labels: Record<string, boolean>, ticked: string[]) => void;
+    return (i) => {
+        const ticked: string[] = [];
+        run(i.site, {
+            name: i.name, small_descr: i.smallDescr, descr: i.descr, type: i.type,
+            medium_sel: i.medium, audiocodec_sel: i.audio, standard_sel: i.standard, source_sel: i.source
+        }, i.labels, ticked);
+        return Array.from(new Set(ticked)).sort();
+    };
+}

@@ -218,7 +218,7 @@ export class SiteManager {
             meta = await adapter.parse();
             const { normalizeMeta } = await import('../common/rules/normalize');
             meta = this.cleanMeta(meta);
-            meta = normalizeMeta(meta, adapter.siteName);
+            meta = normalizeMeta(meta, adapter.siteName, 'source');
             // Reuse Douban ID already fetched by PageEnhancerService (e.g. PTP/HDB) without injecting
             // Chinese PTGen into description (so foreign->foreign forwards stay clean English).
             if (meta.imdbId && !meta.doubanId) {
@@ -369,7 +369,6 @@ export class SiteManager {
             /Transferred by.*?/gi,
             /Uploaded by.*?/gi,
             /Reposted from.*?/gi,
-            /\[quote\].*?Internal.*?\[\/quote\]/gis,
             /This torrent was uploaded by.*/gi,
             /Originally uploaded by.*/gi
         ];
@@ -377,7 +376,9 @@ export class SiteManager {
             desc = desc.replace(regex, '');
         });
 
-        desc = desc.replace(/\[quote\]Thanks to.*?\[\/quote\]/gis, '');
+        // Only short credit notes: a MediaInfo quote that happens to say "Internal" must stay.
+        desc = desc.replace(/\[quote\]((?:(?!\[\/?quote)[\s\S]){0,300}?)\[\/quote\]/gi, (block: string, body: string) =>
+            /Internal|^\s*Thanks to/i.test(body) && !/Format\s*:|Codec|DISC INFO/i.test(body) ? '' : block);
         desc = desc.replace(/\[quote\]\s*\[\/quote\]/g, '');
         desc = desc.replace(/\n\s*\n\s*\n/g, '\n\n');
 

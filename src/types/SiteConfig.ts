@@ -60,6 +60,8 @@ export interface NexusSelectMapping {
 }
 
 export interface NexusFillProfile {
+    /** The site files every disc named `…@Group` under DIY, not only those of known DIY groups. */
+    discDiyByAt?: boolean;
     type?: NexusSelectMapping;
     specialcat?: NexusSelectMapping;
     specialcatMode5?: boolean;
@@ -81,6 +83,8 @@ export interface NexusFillProfile {
     processingByHdr?: {
         selector: string;
         db?: NexusFieldValue;
+        /** Dolby Vision together with HDR10 / HDR10+; falls back to `db`. */
+        dbHdr?: NexusFieldValue;
         hdr10?: NexusFieldValue;
         hdr10plus?: NexusFieldValue;
         defaultValue?: NexusFieldValue;

@@ -9,6 +9,7 @@ import { StorageService } from '../StorageService';
 import { extractDoubanId, extractImdbId } from '../../common/rules/links';
 import { renderQuickSearchHtml, resolveQuickSearchSetting } from '../../common/quickSearch';
 import { filterForwardTargets } from '../../common/rules/siteDomains';
+import { sortBySiteOrder } from '../../common/rules/siteOrder';
 import { SiteConfig } from '../../types/SiteConfig';
 import {
     buildKgLegacyInfo,
@@ -56,9 +57,9 @@ import {
         }
 
         const enabledSet = new Set(settings.enabledSites || []);
-        const supported = SiteCatalogService.getSupportedSites().filter(
+        const supported = sortBySiteOrder(SiteCatalogService.getSupportedSites().filter(
             (s) => enabledSet.has(s.name) && s.capabilities?.target !== false
-        );
+        ), settings.siteOrder);
         const sourceSiteName = String(meta.sourceSite || meta.originSite || '').trim();
         const sourceSiteConfig = SiteCatalogService.getAllSites().find((s) => s.name === sourceSiteName) || null;
         const { visible, hidden } = filterForwardTargets(
@@ -84,6 +85,16 @@ import {
                 const search = el.dataset.searchHref || '#';
                 el.href = wantUpload ? upload : search;
             });
+        };
+
+        // Shared by all targets, so opening several sites downloads the torrent once. A failed download can be retried.
+        let torrentDownload: Promise<string> | null = null;
+        const downloadTorrent = (url: string): Promise<string> => {
+            if (!torrentDownload) {
+                torrentDownload = import('../TorrentService').then(({ TorrentService }) => TorrentService.download(url));
+                torrentDownload.catch(() => { torrentDownload = null; });
+            }
+            return torrentDownload;
         };
 
         const createSiteAnchor = (site: SiteConfig) => {
@@ -161,9 +172,8 @@ import {
                         });
                         const metaToSave: any = { ...meta };
                         if (metaToSave.torrentUrl && !metaToSave.torrentBase64) {
-                            const { TorrentService } = await import('../TorrentService');
                             try {
-                                const base64 = await withForwardTimeout(TorrentService.download(metaToSave.torrentUrl), 7000);
+                                const base64 = await withForwardTimeout(downloadTorrent(metaToSave.torrentUrl), 7000);
                                 metaToSave.torrentBase64 = base64;
                             } catch (err) {
                                 console.warn('[Auto-Feed] Torrent predownload timed out; target page will retry.', err);
@@ -317,6 +327,21 @@ import {
                 alert(`${text("打开图片处理失败", "Could not open image tools")}: ${String(e?.message || e)}`);
             });
         }));
+
+        const favorites = new Set(settings.favoriteSites || []);
+        const favoriteNames = visible.map((s) => s.name).filter((name) => favorites.has(name) && name !== sourceSiteName);
+        if (favoriteNames.length) {
+            appendTool(mkTool(
+                text("常用站点", "Favorites"),
+                text(
+                    `一键打开：${favoriteNames.join(', ')}（需允许本站弹出多个窗口）`,
+                    `Open all: ${favoriteNames.join(', ')} (allow pop-ups for this site)`
+                ),
+                () => container.find('a.forward_a').each((_i, a) => {
+                    if (favoriteNames.includes(a.id)) a.click();
+                })
+            ));
+        }
 
         appendTool(mkTool(text("脚本设置", "Settings"), text("打开设置弹窗 (Alt+S)", "Open settings (Alt+S)"), () => openSettingsPanel()));
 

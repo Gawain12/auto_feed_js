@@ -35,6 +35,8 @@ export interface AppSettings {
     quickSearchPresets: string[];
     enabledSites: string[];
     favoriteSites: string[];
+    /** Custom display order of target sites. Empty = built-in order; sites not listed go last. */
+    siteOrder: string[];
     showSearchOnList: {
         PTP: boolean;
         HDB: boolean;
@@ -72,7 +74,7 @@ export interface RemoteServerConfig {
     }>;
 }
 
-const DEFAULT_SETTINGS: AppSettings = {
+export const DEFAULT_SETTINGS: AppSettings = {
     ptpImgApiKey: '',
     freeimageApiKey: '',
     imgbbApiKey: '',
@@ -106,6 +108,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     enabledSites: SiteCatalogService.getDefaultEnabledSiteNames(),
     favoriteSites: ['PTer', 'CHDBits', 'HDSky', 'CMCT', 'Audiences', 'BLU', 'Tik', 'KG', 'SC', 'TJUPT', 'HDT']
         .filter((name) => SiteCatalogService.getSupportedSiteNames().includes(name)),
+    siteOrder: [],
     showSearchOnList: {
         PTP: true,
         HDB: false,
@@ -154,6 +157,8 @@ export class SettingsService {
 
         const enabledSites = Array.from(enabledSet);
         const favoriteSites = Array.from(favoriteSet);
+        const siteOrder = Array.from(new Set((Array.isArray(settings.siteOrder) ? settings.siteOrder : []).map(rename)))
+            .filter((x) => targetCapable.has(x));
         const listQuickSearch = settings.showSearchOnList as any;
         const showSearchOnList = {
             PTP: listQuickSearch?.PTP === undefined ? DEFAULT_SETTINGS.showSearchOnList.PTP : !!listQuickSearch.PTP,
@@ -164,7 +169,7 @@ export class SettingsService {
             settings.filterForwardTargetsByType === undefined
                 ? DEFAULT_SETTINGS.filterForwardTargetsByType
                 : !!settings.filterForwardTargetsByType;
-        return { ...migrated, enabledSites, favoriteSites, showSearchOnList, filterForwardTargetsByType, schemaVersion: 3 };
+        return { ...migrated, enabledSites, favoriteSites, siteOrder, showSearchOnList, filterForwardTargetsByType, schemaVersion: 3 };
     }
 
     static async load(): Promise<AppSettings> {

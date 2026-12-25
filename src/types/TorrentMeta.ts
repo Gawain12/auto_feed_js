@@ -33,6 +33,8 @@ export interface TorrentMeta {
     originSite?: string;
     labelFlags?: number;
     labelInfo?: Record<string, boolean>;
+    /** Language / subtitle tags shown on the source page: `gy` 国语, `yy` 粤语, `zz` 中字. */
+    sourceTags?: Record<string, boolean>;
 
     // IDs & External Links
     imdbId?: string;

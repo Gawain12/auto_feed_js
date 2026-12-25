@@ -3,6 +3,7 @@ import { NexusPHPEngine } from '../NexusPHP';
 import { TorrentMeta } from '../../types/TorrentMeta';
 import { htmlToBBCode } from '../../utils/htmlToBBCode';
 import { getMediainfoPictureFromDescr } from '../../common/rules/media';
+import { withThanks } from '../../common/rules/teams';
 
 import { getSourceSelFromDescr } from '../../common/rules/helpers';
 import { repeat } from '../../common/dom/repeat';
@@ -283,12 +284,12 @@ export class CMCTEngine extends NexusPHPEngine {
 
             // Keep CMCT `附加信息` (`#descr` + SCEditor) clean: strip MediaInfo, `#url_vimages` screenshots,
             // poster, and auto-rendered Douban PTGen block, leaving only genuine extra notes / comparisons.
-            const extra = buildCmctExtraDescr(meta.description || '', {
+            const extra = withThanks(buildCmctExtraDescr(meta.description || '', {
                 mediaInfo: miBox ? mi : '',
                 screenshotUrls: urlBox ? imgUrls : [],
                 coverUrl: cover,
                 hasExternalLink: !!preferredLink
-            });
+            }), meta.title || '');
             setCmctDescrValue(extra);
             repeat(() => setCmctDescrValue(extra), 4, 300);
         } catch { }

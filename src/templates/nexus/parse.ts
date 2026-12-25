@@ -4,7 +4,60 @@ import { SiteConfig } from '../../types/SiteConfig';
 import { htmlToBBCode } from '../../utils/htmlToBBCode';
 import { dealWithTitle } from '../../common/rules/title';
 import { extractDoubanId, extractImdbId, extractTmdbId, matchLink } from '../../common/rules/links';
-import { getType } from '../../common/rules/text';
+import { getAudioCodecSel, getCodecSel, getMediumSel, getStandardSel, getType } from '../../common/rules/text';
+import { getRegionFromInfo } from '../../common/rules/helpers';
+
+const INFO_ROW_LABELS = ['基本信息', '详细信息', '类型', '基本資訊', '標籤列表', '媒介', 'Basic Info', '分类 / 制作组', '种子信息'];
+
+/** `textContent` with `<br>` kept as a line break; `<br />` plus a line feed counts once. */
+function textWithLineBreaks(el: Element): string {
+    const clone = el.cloneNode(true) as Element;
+    clone.querySelectorAll('script, style').forEach((n) => n.remove());
+    clone.querySelectorAll('br').forEach((br) => {
+        if (!/^[ \t]*\r?\n/.test(br.nextSibling?.nodeType === 3 ? br.nextSibling.textContent || '' : '')) br.replaceWith('\n');
+    });
+    return clone.textContent || '';
+}
+
+const cellText = (el: Element | null | undefined): string => (el?.textContent || '').replace(/\u00a0/g, ' ').trim();
+
+/** Value cells of the details table (or HUDBT's `dt`/`dd` list) whose label is one of `labels`. */
+function findRows(labels: string[]): Element[] {
+    return Array.from(document.querySelectorAll('td, dt'))
+        .filter((el) => (el.textContent || '').length < 24 && labels.includes(cellText(el).replace(/[:：]$/, '').trim()))
+        .map((el) => el.nextElementSibling)
+        .filter((el): el is Element => !!el);
+}
+
+/** 国语 / 粤语 / 中字 chips from the 标签 row (PTer draws its own icons). */
+function readSourceTags(): Record<string, boolean> {
+    const tags: Record<string, boolean> = {};
+    findRows(['标签', '標籤', 'Tags']).forEach((row) => {
+        row.querySelectorAll('span, a').forEach((chip) => {
+            const text = cellText(chip);
+            if (/国语/.test(text)) tags.gy = true;
+            if (/粤语|粤配/.test(text)) tags.yy = true;
+            if (/中字/.test(text)) tags.zz = true;
+        });
+    });
+    const visible = (selector: string) => {
+        const icon = Array.from(document.querySelectorAll<HTMLElement>(selector)).pop();
+        return !!icon && getComputedStyle(icon).display !== 'none';
+    };
+    if (visible('a.chs_tag-gy')) tags.gy = true;
+    if (visible('a.chs_tag-yy')) tags.yy = true;
+    if (visible('a.chs_tag-sub')) tags.zz = true;
+    return tags;
+}
+
+/** Screenshots kept in a box of their own, outside the description (PTLGS, HDDolby). */
+function readScreenshotBox(): string[] {
+    const urls = Array.from(document.querySelectorAll<HTMLImageElement>('#ktorrentscreenshots img, #kscreenshots img')).map((img) => {
+        const link = (img.closest('a') as HTMLAnchorElement | null)?.href || '';
+        return /\.(png|jpe?g|webp)(\?|$)/i.test(link) ? link : img.getAttribute('data-src') || img.src;
+    });
+    return Array.from(new Set(urls.filter(Boolean)));
+}
 
 export async function parseNexus(config: SiteConfig, currentUrl: string): Promise<TorrentMeta> {
     // Default selectors for NexusPHP
@@ -51,7 +104,7 @@ export async function parseNexus(config: SiteConfig, currentUrl: string): Promis
             root.querySelectorAll('fieldset, blockquote, pre, code, .spoiler-content, .codemain, .spoiler_body, .code')
         ) as HTMLElement[];
         const hits = candidates
-            .map((el) => (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '').trim())
+            .map((el) => textWithLineBreaks(el).replace(/\u00a0/g, ' ').replace(/\r/g, '').trim())
             .map((text) => text.replace(/^引用\s*/i, '').replace(/^quote\s*/i, '').trim())
             .filter((text) => text.length > 40)
             .filter((text) => /(DISC INFO:|\.MPLS|Disc Title|Disc Label|Video Codec|Unique ID|^General\s*$|Complete name|Format\s*:)/im.test(text));
@@ -93,16 +146,21 @@ export async function parseNexus(config: SiteConfig, currentUrl: string): Promis
     let fullMediaInfo = extractStructuredMediaInfo(cleanDescrEl);
     if (!fullMediaInfo) {
         const externalMi =
-            (document.querySelector('.nexus-media-info-raw pre') as HTMLElement | null)?.textContent?.trim() ||
-            (document.querySelector('.nexus-media-info-raw') as HTMLElement | null)?.textContent?.trim() ||
-            (document.querySelector('#kmediainfo') as HTMLElement | null)?.textContent?.trim() ||
-            '';
+            ['.mediainfo-container .mediainfo-full pre', '.nexus-media-info-raw pre', '.nexus-media-info-raw', '#kmediainfo']
+                .map((selector) => document.querySelector(selector))
+                .map((el) => (el ? textWithLineBreaks(el).replace(/\u00a0/g, ' ').trim() : ''))
+                .find(Boolean) || '';
         if (externalMi && externalMi !== '暂无媒体信息' && externalMi.length > 40) {
             fullMediaInfo = externalMi;
             if (!description.includes(externalMi.slice(0, 40))) {
                 description = `${description}\n\n[quote]\n${externalMi}\n[/quote]`.trim();
             }
         }
+    }
+
+    const extraScreenshots = readScreenshotBox().filter((url) => !description.includes(url));
+    if (extraScreenshots.length) {
+        description = `${description}\n\n${extraScreenshots.map((url) => `[img]${url}[/img]`).join('\n')}`.trim();
     }
 
     const meta: TorrentMeta = {
@@ -116,6 +174,21 @@ export async function parseNexus(config: SiteConfig, currentUrl: string): Promis
     if (fullMediaInfo) meta.fullMediaInfo = fullMediaInfo;
 
     if (meta.subtitle === '') delete meta.subtitle;
+
+    const sourceTags = readSourceTags();
+    if (Object.keys(sourceTags).length) meta.sourceTags = sourceTags;
+
+    // The site's own classification: it decides region and medium, the release name comes first for the rest.
+    const infoText = findRows(INFO_ROW_LABELS).map(cellText).join('\n');
+    if (infoText) {
+        const pick = (read: (text: string) => string) => read(title) || read(infoText) || undefined;
+        const medium = getMediumSel(infoText, title);
+        meta.sourceSel = getRegionFromInfo(infoText) || undefined;
+        meta.mediumSel = medium && medium !== 'TV' ? medium : undefined;
+        meta.codecSel = pick(getCodecSel);
+        meta.standardSel = pick(getStandardSel);
+        meta.audioCodecSel = pick(getAudioCodecSel);
+    }
 
     const imdbMatch = extractImdbId(description);
     if (imdbMatch) meta.imdbId = imdbMatch;
@@ -207,16 +280,8 @@ export async function parseNexus(config: SiteConfig, currentUrl: string): Promis
     }
 
     if (!meta.type) {
-        const infoRowLabels = ['基本信息', '详细信息', '类型', '基本資訊', '標籤列表：', '媒介：', 'Basic Info', '分类 / 制作组', '种子信息'];
-        const tds = $('td').toArray();
-        for (let i = 0; i < tds.length - 1 && !meta.type; i++) {
-            const key = (tds[i].textContent || '').trim();
-            if (!key || infoRowLabels.indexOf(key) < 0) continue;
-            const infoText = (tds[i + 1].textContent || '').trim();
-            if (!infoText) continue;
-            const guessed = getType(infoText);
-            if (guessed) meta.type = guessed;
-        }
+        const guessed = getType(infoText);
+        if (guessed) meta.type = guessed;
     }
 
     if (!meta.type) {

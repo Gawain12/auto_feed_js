@@ -2,11 +2,14 @@ import $ from 'jquery';
 import { TorrentMeta } from '../../types/TorrentMeta';
 import { SiteConfig } from '../../types/SiteConfig';
 import { getAudioCodecSel, getCodecSel, getMediumSel, getStandardSel } from '../../common/rules/text';
-import { getMediainfoPictureFromDescr } from '../../common/rules/media';
+import { buildNexusContent } from '../../common/rules/nexusDescr';
 import { extractDoubanId, extractImdbId } from '../../common/rules/links';
 import { dispatchFormEvents } from '../../common/dom/form';
+import { matchTeamOption } from '../../common/dom/team';
 import { repeat } from '../../common/dom/repeat';
 import { getMetaLabels } from '../../common/rules/labels';
+import { detectReleaseTags, pickTagCheckboxes, TAG_CHECKBOX_NAME } from '../../common/rules/tags';
+import { NEXUS_SITE_TAGS } from '../../config/nexus_tags';
 import { resolveNexusProfileValues } from '../../common/rules/nexusProfile';
 import { NexusFieldValue } from '../../types/SiteConfig';
 
@@ -25,6 +28,18 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
     const titleVal = meta.targetTitle || meta.title || '';
     const smallDescrVal = meta.subtitle || meta.smallDescr || '';
     const descrVal = meta.description || '';
+    const mediaInfoBox = document.querySelector<HTMLTextAreaElement>(
+        'textarea[name="technical_info"], textarea[name="media_info"], textarea[name="tr_nfo"]'
+    );
+    const screenshotsBox = document.querySelector<HTMLTextAreaElement>('textarea[name="screenshots"]');
+    let content = buildNexusContent(meta, config.name, { mediaInfo: !!mediaInfoBox, screenshots: !!screenshotsBox });
+    // A box the user or the site already filled is left alone, so its content must stay in the description.
+    const accepts = (box: HTMLTextAreaElement | null, value: string) => {
+        const squash = (text: string) => text.replace(/\s+/g, '');
+        return !!box && (!box.value.trim() || squash(box.value) === squash(value));
+    };
+    const boxes = { mediaInfo: accepts(mediaInfoBox, content.mediaInfo), screenshots: accepts(screenshotsBox, content.screenshots.join('')) };
+    if (boxes.mediaInfo !== !!mediaInfoBox || boxes.screenshots !== !!screenshotsBox) content = buildNexusContent(meta, config.name, boxes);
     const nameInputSelector = overrides.nameInput || formSelectors.name;
 
     const forceSetNameField = (value: string) => {
@@ -46,7 +61,7 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
     forceSetNameField(titleVal);
     lockNameAfterFileInject();
     $(overrides.smallDescrInput || formSelectors.smallDescr).val(smallDescrVal);
-    $(overrides.descrInput || formSelectors.descr).val(descrVal);
+    $(overrides.descrInput || formSelectors.descr).val(content.description);
 
     // Fill IMDb / Douban fields:
     // - `imdb_id` should receive `ttxxxx`
@@ -54,7 +69,9 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
     // - Douban may have id or url fields depending on site variant
     try {
         const imdbId = meta.imdbId || extractImdbId(meta.imdbUrl || '') || '';
-        const imdbUrl = meta.imdbUrl || (imdbId ? `https://www.imdb.com/title/${imdbId}/` : '');
+        // OurBits has a single link box that also takes Douban.
+        const imdbUrl = meta.imdbUrl || (imdbId ? `https://www.imdb.com/title/${imdbId}/` : '') ||
+            (config.name === 'OurBits' ? meta.doubanUrl || '' : '');
         const imdbSel = overrides.imdbInput || formSelectors.imdb;
         $(imdbSel).each((_, el) => {
             const input = el as HTMLInputElement;
@@ -69,7 +86,8 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
     try {
         const doubanId = meta.doubanId || extractDoubanId(meta.doubanUrl || '') || '';
         const doubanUrl = meta.doubanUrl || (doubanId ? `https://movie.douban.com/subject/${doubanId}/` : '');
-        const doubanSel = overrides.doubanInput || formSelectors.douban;
+        const doubanSel = overrides.doubanInput ||
+            (config.name === 'KuFei' ? `${formSelectors.douban}, input[name="custom_fields[4][1]"]` : formSelectors.douban);
         // Per legacy L15389-15404: only TTG / HDDolby / BTSchool(`doubanid`) take numeric ID;
         // other sites (PThome `douban_id`, HDArea `dburl`, etc.) expect the full Douban URL.
         const preferNumericDoubanId = ['TTG', 'HDDolby', 'BTSchool'].includes(config.name);
@@ -100,39 +118,20 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
     // Modern NexusPHP 1.8+/1.9+ dedicated MediaInfo / BDInfo textarea (`technical_info`, `media_info`, `tr_nfo`),
     // TMDB URL (`tmdb_url`, `tmdb`), screenshots textarea (`screenshots`), and standalone poster URL (`tr_cover_url`, `cover`).
     try {
-        const infos = getMediainfoPictureFromDescr(descrVal, { mediumSel: meta.mediumSel });
-        const techEl = document.querySelector(
-            'textarea[name="technical_info"], textarea[name="media_info"], textarea[name="tr_nfo"]'
-        ) as HTMLTextAreaElement | null;
-        if (techEl && !techEl.value.trim()) {
-            const mi = (meta.fullMediaInfo || infos.mediainfo || '').replace(/\[\/?(quote|code|size|font|color)[^\]]*\]/gi, '').trim();
-            if (mi) {
-                techEl.value = mi;
-                dispatchFormEvents(techEl);
-            }
-        }
-        const coverEl = document.querySelector('input[name="tr_cover_url"], input[name="cover"]') as HTMLInputElement | null;
-        if (coverEl && !coverEl.value.trim()) {
-            const posterUrl = descrVal.match(/\[img\](\S*?)\[\/img\]/i)?.[1] || meta.images?.[0] || '';
-            if (posterUrl) {
-                coverEl.value = posterUrl;
-                dispatchFormEvents(coverEl);
-            }
-        }
+        const fillEmpty = (el: HTMLInputElement | HTMLTextAreaElement | null, value: string) => {
+            if (!el || el.value.trim() || !value) return;
+            el.value = value;
+            dispatchFormEvents(el);
+        };
+        fillEmpty(mediaInfoBox, content.mediaInfo);
+        fillEmpty(document.querySelector('input[name="tr_cover_url"], input[name="cover"]'), content.poster);
+        fillEmpty(screenshotsBox, content.screenshots.join('\n'));
+        fillEmpty(document.querySelector('textarea[name="screen"]'), content.screenshots.join('\n'));
+        fillEmpty(document.querySelector('input[name="screenshot"]'), content.screenshots.join(','));
         const tmdbEl = document.querySelector('input[name="tmdb_url"], input[name="tmdb"]') as HTMLInputElement | null;
         if (tmdbEl && !tmdbEl.value.trim() && (meta.tmdbUrl || meta.tmdbId)) {
             tmdbEl.value = meta.tmdbUrl || `https://www.themoviedb.org/${meta.type === '剧集' ? 'tv' : 'movie'}/${meta.tmdbId}`;
             dispatchFormEvents(tmdbEl);
-        }
-        const screensEl = document.querySelector('textarea[name="screenshots"]') as HTMLTextAreaElement | null;
-        if (screensEl && !screensEl.value.trim() && infos.picInfo) {
-            const urls = Array.from(infos.picInfo.matchAll(/\[img\](.*?)\[\/img\]/gi))
-                .map((m) => m[1].trim())
-                .filter(Boolean);
-            if (urls.length) {
-                screensEl.value = Array.from(new Set(urls)).join('\n');
-                dispatchFormEvents(screensEl);
-            }
         }
     } catch { }
 
@@ -231,64 +230,6 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
 
     // ---- declarative NexusPHP profile (opt-in; existing dedicated trackers omit nexusProfile) ----
     const profileHandledFields = new Set<string>();
-    const matchTeamOption = (select: HTMLSelectElement, titleStr: string, mode: 'standard' | 'okpt' | 'muxuege' = 'standard') => {
-        if (!titleStr) return;
-        const opts = Array.from(select.options);
-        if (mode === 'okpt') {
-            const okptTeams: Array<[string, RegExp]> = [
-                ['M-team', /-(.*mteam|mpad|tnp|BMDru|MWEB)/i],
-                ['CMCT', /-(CMCT|cmctv)/i],
-                ['HDSky', /-(hds|.*@HDSky)/i],
-                ['CHDBits', /-(CHD|.*@CHDBits)|@CHDWEB/i],
-                ['OurBits', /(-Ao|-.*OurBits|-FLTTH|-IloveTV|OurTV|-IloveHD|OurPad|-MGs)$/i],
-                ['TTG', /-(WiKi|DoA|.*TTG|NGB|ARiN)/i],
-                ['HDChina', /-(HDC)/i],
-                ['PterClub', /-(Pter|.*Pter)/i],
-                ['HDHome', /(-hdh|.*@HDHome)/i],
-                ['PThome', /(-pthome|-pth|.*@pth)/i],
-                ['Audiences', /(-Audies|.*@Audies|-ADE|-ADWeb|.*@ADWeb)/i],
-                ['PTLGS', /(-PTLGS|.*@PTLGS)/i],
-                ['HDDolby', /-DBTV|-QHstudIo|Dream$|.*@dream/i],
-                ['FRDS', /-FRDS|@FRDS/i],
-                ['Ying', /Ying(WEB|DIY|TV|MV|MUSIC)?$/i],
-                ['Red Leaves', /(RLWEB|RLeaves|RLTV|-R²)$/i],
-                ['UBits', /@UBits|-UBits|-UBWEB/i],
-                ['AGSV', /AGSV(PT|E|WEB|REMUX|Rip|TV|DIY|MUS)?$/i]
-            ];
-            if (/PandaMoon|HDSpace|HDClub|LCHD/i.test(titleStr)) return;
-            for (const [label, re] of okptTeams) {
-                if (!re.test(titleStr)) continue;
-                const hit = opts.find((o) => new RegExp(label, 'i').test((o.textContent || '').trim()));
-                if (hit) {
-                    select.value = hit.value;
-                    hit.selected = true;
-                    dispatchFormEvents(select);
-                    return;
-                }
-            }
-            return;
-        }
-        const tail = mode === 'muxuege'
-            ? (titleStr.split(/Blu-ray/i).pop() || titleStr)
-            : (titleStr.split(/(?:19|20)\d{2}/).pop() || titleStr);
-        const tailLower = tail.toLowerCase();
-        for (const opt of opts) {
-            const label = (opt.textContent || '').trim();
-            if (!label || label.length < 2 || /^(请选择|其他|其它|other|none|---)$/i.test(label)) continue;
-            if (label === 'DIY' || label === 'REMUX') continue;
-            if (!tailLower.includes(label.toLowerCase())) continue;
-            if (/PSY|LCHD/.test(tail) && label === 'CHD') continue;
-            if (/PandaMoon/.test(tail) && label === 'Panda') continue;
-            if (/HDSpace/i.test(tail) && /HDS/i.test(label)) continue;
-            if (/HDClub/i.test(tail) && /HDC/i.test(label)) continue;
-            if (/REPACK/i.test(tail) && /PACK/i.test(label)) continue;
-            select.value = opt.value;
-            opt.selected = true;
-            dispatchFormEvents(select);
-            return;
-        }
-    };
-
     if (config.nexusProfile) {
         const profile = config.nexusProfile;
         const assignments = resolveNexusProfileValues(meta, profile);
@@ -560,18 +501,27 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
 
     // Common tag checkboxes for Nexus variants.
     try {
-        const labels = getMetaLabels(meta);
-        meta.labelInfo = labels;
+        meta.labelInfo = getMetaLabels(meta);
+        const tags = detectReleaseTags(meta);
+        const siteTags = NEXUS_SITE_TAGS[config.name];
+        const tick = (el: HTMLInputElement) => {
+            if (el.checked) return;
+            el.checked = true;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        };
 
         const retry = (fn: () => void, times = 8, delayMs = 220) => repeat(fn, times, delayMs);
 
-        // Value/text based tag checkboxes (HDHome/PThome/HDDolby/Audiences/BTSchool + NP 1.8+ variants).
         retry(() => {
-            const inputs = Array.from(
-                document.querySelectorAll(
-                    'input[type="checkbox"][name="tags[]"], input[type="checkbox"][name="tags[4][]"], input[type="checkbox"][name="span[]"]'
-                )
-            ) as HTMLInputElement[];
+            for (const [key, value] of Object.entries(siteTags || {})) {
+                if (typeof value !== 'string' || !tags.has(key)) continue;
+                const el = document.querySelector<HTMLInputElement>(value);
+                if (el) tick(el);
+            }
+
+            const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+                .filter((el) => TAG_CHECKBOX_NAME.test(el.name));
             if (!inputs.length) return;
 
             const getInputText = (el: HTMLInputElement): string => {
@@ -600,35 +550,8 @@ export async function fillNexus(meta: TorrentMeta, config: SiteConfig): Promise<
                 return t.replace(/\s+/g, ' ').trim();
             };
 
-            const setTag = (on: boolean, semanticValues: string[], numericFallbackValues: string[], labelPattern: RegExp) => {
-                if (!on) return;
-                const semanticSet = new Set(semanticValues.map((v) => v.toLowerCase()));
-                const numericSet = new Set(numericFallbackValues);
-                for (const el of inputs) {
-                    const val = (el.value || '').trim().toLowerCase();
-                    const txt = getInputText(el);
-                    const matchedBySemantic = semanticSet.has(val);
-                    const matchedByLabel = !!txt && labelPattern.test(txt);
-                    // Only fall back to numeric value aliases when the checkbox has no readable label text,
-                    // preventing cross-site numeric ID collisions (e.g. value="11" meaning 限转 on another site).
-                    const matchedByNumericFallback = !txt && numericSet.has(val);
-                    if (!matchedBySemantic && !matchedByLabel && !matchedByNumericFallback) continue;
-                    if (!el.checked) {
-                        el.checked = true;
-                        el.dispatchEvent(new Event('change', { bubbles: true }));
-                        el.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                }
-            };
-
-            setTag(!!labels.gy, ['gy'], ['5'], /(国.?语|mandarin|国语配音|中文配音)/i);
-            setTag(!!labels.yy, ['yy'], ['11'], /(粤语|cantonese)/i);
-            setTag(!!labels.zz, ['zz'], ['6'], /(中字|中文字幕|chinese.?sub)/i);
-            setTag(!!labels.diy, ['diy'], ['4'], /(DIY|原盘DIY)/i);
-            setTag(!!labels.hdr10, ['hdr10'], ['7'], /(?:\bHDR10\b(?!\+)|^HDR$)/i);
-            setTag(!!labels.hdr10plus, ['hdrm'], ['10'], /(HDR10\+|HDR\+)/i);
-            setTag(!!labels.db, ['db'], ['8'], /(杜比视界|Dolby.?Vision|DoVi|\bDV\b)/i);
-            setTag(!!labels.complete, ['wj'], ['13'], /(完结|全集|pack|complete)/i);
+            const boxes = inputs.map((el) => ({ name: el.name, value: el.value || '', text: getInputText(el) }));
+            pickTagCheckboxes(boxes, tags, siteTags).forEach((index) => tick(inputs[index]));
         });
     } catch { }
 }

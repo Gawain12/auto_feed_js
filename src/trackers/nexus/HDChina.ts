@@ -1,6 +1,7 @@
 import { NexusPHPEngine } from '../NexusPHP';
 import { TorrentMeta } from '../../types/TorrentMeta';
 import { repeat } from '../../common/dom/repeat';
+import { matchTeamOption } from '../../common/dom/team';
 
 const retry = (fn: () => void, times = 8, delayMs = 220) => repeat(fn, times, delayMs);
 
@@ -93,8 +94,12 @@ export class HDChinaEngine extends NexusPHPEngine {
             };
             setVal('select[name="audiocodec_sel"]', audioMap[meta.audioCodecSel || ''] || '7');
 
-            // 7. Team (`team_sel`: 5 = 其他(Other))
-            setVal('select[name="team_sel"]', '5');
+            // 7. Team (`team_sel`: named group, else 5 = 其他)
+            const teamSel = document.querySelector<HTMLSelectElement>('select[name="team_sel"]');
+            if (teamSel) {
+                setVal('select[name="team_sel"]', '5');
+                matchTeamOption(teamSel, title);
+            }
         });
     }
 }

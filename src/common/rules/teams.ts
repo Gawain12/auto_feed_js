@@ -43,12 +43,24 @@ export const regTeamName: Record<string, RegExp> = {
     '13City': /-(13City|.*13City)/i
 };
 
-export function addThanks(descr: string, title: string): string {
-    const thanksStr = '[quote][b][color=blue]{site}官组作品，感谢原制作者发布。[/color][/b][/quote]\n\n{descr}';
-    for (const key in regTeamName) {
-        if (title.match(regTeamName[key]) && !title.match(/PandaMoon|HDSpace|HDClub|LCHD/i)) {
-            descr = thanksStr.replace('{site}', key).replace('{descr}', descr);
-        }
-    }
-    return descr;
+/** The Chinese internal group that made a release, judged by the part after the last `-` of its name. */
+export function getReleaseTeam(title: string): string {
+    if (/PandaMoon|HDSpace|HDClub|LCHD/i.test(title)) return '';
+    const name = title.trim();
+    const tail = name.slice(Math.max(0, name.lastIndexOf('-')));
+    // Only the group counts: words of the film name ("Chapter") must never match.
+    return tail.startsWith('-') ? Object.keys(regTeamName).find((key) => regTeamName[key].test(tail)) || '' : '';
+}
+
+/** Remove the quotes whose own text matches, never reaching into the quotes next to them. */
+export const dropQuotes = (text: string, credit: RegExp): string =>
+    text.replace(/\[quote\]((?:(?!\[\/?quote)[\s\S]){0,240}?)\[\/quote\]/g, (block, body: string) => (credit.test(body) ? '' : block));
+
+/** Put the credit of the original internal group on top, replacing any credit already there. */
+export function withThanks(descr: string, title: string): string {
+    const clean = dropQuotes(descr, /转自.*?感谢/);
+    const team = getReleaseTeam(title);
+    if (!team) return clean.trim();
+    const body = dropQuotes(clean, /官组作品/).trim();
+    return `[quote][b][color=blue]${team}官组作品，感谢原制作者发布。[/color][/b][/quote]\n\n${body}`.trim();
 }

@@ -3,6 +3,7 @@ import { BaseEngine } from '../core/BaseEngine';
 import { TorrentMeta } from '../types/TorrentMeta';
 import { SiteConfig } from '../types/SiteConfig';
 import { htmlToBBCode } from '../utils/htmlToBBCode';
+import { simplifyMI } from '../utils/mediaInfo';
 import { extractImdbId } from '../common/rules/links';
 import { getAudioCodecSel, getCodecSel, getLabel, getMediumSel, getStandardSel, getType } from '../common/rules/text';
 import { getMediainfoPictureFromDescr } from '../common/rules/media';
@@ -200,7 +201,7 @@ export class HDTEngine extends BaseEngine {
         const info = getMediainfoPictureFromDescr(rawDescr, { mediumSel: meta.mediumSel });
         const mediainfo = (meta.fullMediaInfo || info.mediainfo || '').trim();
         const picInfo = (info.picInfo || '').replace(/\n/g, '').replace(/(\[\/img\])(\[img\])/g, '$1 $2').replace(/(\[\/url\])(\[url)/g, '$1 $2');
-        const formatted = `[font=consolas]${mediainfo}[/font]\n\n${picInfo}`.trim();
+        const formatted = `${mediainfo ? `[quote]${simplifyMI(mediainfo, 'HDT')}[/quote]\n` : ''}${picInfo}`.trim();
         const applyInfo = () => setFirstFormValue('textarea[name="info"], textarea#info, textarea[name="description"]', formatted || meta.description, { force: true });
         applyInfo();
         [300, 900, 1800].forEach((ms) => window.setTimeout(applyInfo, ms));

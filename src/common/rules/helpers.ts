@@ -104,6 +104,24 @@ export function getSourceSelFromDescr(descr: string): string {
     return region;
 }
 
+/** Region from the 基本信息 row of a source page. 港台 / 日韩 are narrowed down later from the description. */
+export function getRegionFromInfo(info: string): string {
+    // Read the region field when there is one, and never the language or subtitle fields.
+    const field = info.match(/(?:地区|地區|产地|產地|国家|國家|Region|Country)[^\S\n]*[:：]\s*(.*?)(?=\s+\S+[:：]|$)/im)?.[1];
+    const text = field || info.replace(/(?:字幕|语言|語言|音轨|音軌|制作组|製作組|Subtitles?|Languages?|Audio|Team|Group)[^\S\n]*[:：].*?(?=\s+\S+[:：]|$)/gim, ' ');
+    if (/HK&TW|港台/i.test(text)) return '港台';
+    if (/泰国|\bthai(land)?\b/i.test(text)) return '泰国';
+    if (/香港/.test(text)) return '香港';
+    if (/台湾|臺灣/.test(text)) return '台湾';
+    if (/大陆|大陸|\bChina\b|中国|中國|\bCN\b|\bchinese\b/i.test(text)) return '大陆';
+    if (/EU&US|欧美|歐美|US\/EU|英美/i.test(text)) return '欧美';
+    if (/JP&KR|日韩|日韓/i.test(text)) return '日韩';
+    if (/日本|\bJP\b|\bjapan(ese)?\b/i.test(text)) return '日本';
+    if (/韩国|韓國|\bKR\b|\bkorean?\b/i.test(text)) return '韩国';
+    if (/印度(?!尼西亚)/.test(text)) return '印度';
+    return '';
+}
+
 export function getSizeFromDescr(descr: string): number {
     let size = 0;
     try {

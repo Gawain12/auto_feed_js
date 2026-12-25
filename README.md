@@ -14,7 +14,7 @@ This is the refactored version evolved from the original **Auto-Feed** project. 
 - `refactor-dev`：更快的开发与验证分支，先在这里完成适配、测试和问题修复。
 
 ## 当前进度（v5.2.0｜2026-11-26）
-- **站点覆盖与分层（155 站，本版 +126 站）**：已对齐原版 `v2.1.1.6` 全部活跃站点。核心影视站（`PTP` / `HDB` / `BTN` / `GPW` / `BLU` / `BHD` / `Tik` / `KG` / `SC` / `CG` / `AvistaZ` / `HDT` / `MTeam` / `PTer` / `HDSky` / `CHDBits` / `CMCT` / `HDChina` / `HDHome` / `OurBits` / `Audiences` / `TTG` / `TJUPT` / `FRDS` / `PThome` / `BTSchool` / `HDArea` / `HDTime` / `HDDolby` / `TCCF` / `HDfans` / `TLFbits` 等）与四大音乐站（`RED` / `OPS` / `DIC` / `OpenCD`）均已完成现网实测；其余 110 个未逐一实测的小站默认折叠在设置页「实验性适配站点」中，按需搜索启用。
+- **站点覆盖与分层（155 站，本版 +126 站）**：已收录原版 `v2.1.1.6` 的绝大多数活跃站点，仍缺的功能见 [功能差距清单](docs/PARITY_GAPS.md)。核心影视站（`PTP` / `HDB` / `BTN` / `GPW` / `BLU` / `BHD` / `Tik` / `KG` / `SC` / `CG` / `AvistaZ` / `HDT` / `MTeam` / `PTer` / `HDSky` / `CHDBits` / `CMCT` / `HDChina` / `HDHome` / `OurBits` / `Audiences` / `TTG` / `TJUPT` / `FRDS` / `PThome` / `BTSchool` / `HDArea` / `HDTime` / `HDDolby` / `TCCF` / `HDfans` / `TLFbits` 等）与四大音乐站（`RED` / `OPS` / `DIC` / `OpenCD`）均已完成现网实测；其余 110 个未逐一实测的小站默认折叠在设置页「实验性适配站点」中，按需搜索启用。
 - **四大音乐站 & CD `.log`**：支持 `RED` / `OPS` / `DIC` / `OpenCD` 双向转发以及单碟/多碟 CD 抓轨 `.log` 自动透传，同时支持 `jpop` / `lztr` 音乐仅源站。
 - **站点类型智能隔离**：转发栏默认按内容类型隔离音乐、电影、剧集、书籍与游戏站（保留 `PTP ↔ BTN` 迷你剧互通），旁侧可一键展开其他站点。
 - **信息补全与图床**：支持外站转内站 PTGen 补全、豆瓣详情页一键复制 BBCode、Tik 英文助手与 Wikidata/IMDb 电影画幅比读取，以及 PTPIMG / Pixhost / Freeimage / ImgBB / Hostik / hdbimg 图床与 qBittorrent / Transmission / Deluge 远程推送。

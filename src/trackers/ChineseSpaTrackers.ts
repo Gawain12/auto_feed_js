@@ -1,3 +1,4 @@
+import { buildNexusContent } from '../common/rules/nexusDescr';
 import $ from 'jquery';
 import { BaseEngine } from '../core/BaseEngine';
 import { NexusPHPEngine } from './NexusPHP';
@@ -278,9 +279,10 @@ export class RouSiEngine extends BaseEngine {
         const medMap: Record<string, string> = { 'Blu-ray': 'Blu-ray', UHD: 'UHD Blu-ray', Remux: 'Blu-ray', Encode: 'Blu-ray', 'WEB-DL': 'WEB-DL', HDTV: 'HDTV', DVD: 'DVDRip' };
         await selectRadix('#torrent-facet-source', medMap[meta.mediumSel || ''] || '其他');
 
-        setReactInput(document.querySelector('#torrent-description') as HTMLTextAreaElement | null, bbcodeToMarkdown(meta.description || ''));
-        const info = getMediainfoPictureFromDescr(`${meta.fullMediaInfo || ''}\n${meta.description || ''}`);
-        setReactInput(document.querySelector('#torrent-media-info') as HTMLTextAreaElement | null, (meta.fullMediaInfo || info.mediainfo || '').trim());
+        const mediaInfoBox = document.querySelector<HTMLTextAreaElement>('#torrent-media-info');
+        const content = buildNexusContent(meta, this.siteName, { mediaInfo: !!mediaInfoBox, screenshots: false });
+        setReactInput(document.querySelector('#torrent-description') as HTMLTextAreaElement | null, bbcodeToMarkdown(content.description));
+        setReactInput(mediaInfoBox, content.mediaInfo);
 
         if (settings.defaultAnonymous) {
             const cb = document.querySelector('[role="checkbox"][aria-labelledby="torrent-anonymous-label"]') as HTMLElement | null;

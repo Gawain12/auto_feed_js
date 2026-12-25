@@ -15,7 +15,7 @@ const off = (...names: string[]) => names.map((name) => ({ name, enabled: false 
 test('untouched legacy defaults never replace the new defaults', async () => {
     const current = await SettingsService.load();
     const { patch } = planLegacyImport(form({
-        sites: [{ name: 'PTP', enabled: true }, { name: 'MTV', enabled: true }],
+        sites: on('MTV', 'PTP'),
         commonSites: [...on('TTG', 'CMCT', 'PTer'), ...off('PTP')],
         texts: { tmdb_key: FALLBACK_TMDB_API_KEY, ptp_img_key: '', imgbb_key: 'undefined' },
         quickSearch: LEGACY_DEFAULT_SEARCH_TEMPLATES.filter((l) => !l.includes('>UHD<'))
@@ -35,6 +35,8 @@ test('customized legacy settings are translated', async () => {
         texts: { ptp_img_key: 'K1', imgbb_key: 'K2' },
         quickSearch: ['Mine|https://x.org/{imdbid}', '<a href="javascript:alert(1)">bad</a>', 'x|javascript:alert(1)|https://x.org/', '<img src=x onerror=alert(1)>|https://x.org/', 'y|https://x.org/" onclick="alert(1)']
     }), current);
+    // The legacy rows were dragged out of their sorted order; MTV does not exist here.
+    assert.deepEqual(patch.siteOrder, ['AvistaZ', 'PTP', 'HDB']);
     // HDB was unticked; YemaPT is unknown to this form and keeps its state.
     assert.deepEqual(patch.enabledSites, ['AvistaZ', 'PTP', 'YemaPT']);
     // A favorite whose site was unticked must not turn it back on.

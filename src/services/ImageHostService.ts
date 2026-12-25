@@ -9,6 +9,8 @@ import $ from 'jquery';
 import { GMAdapter } from './GMAdapter';
 import { StorageService } from './StorageService';
 import { TorrentMeta } from '../types/TorrentMeta';
+import { getFullSizeImageUrl } from '../common/rules/media';
+
 export class ImageHostService {
     private static IMAGE_QUEUE_KEY = 'HDB_images';
     private static HOSTIK_PENDING_KEY = 'auto_feed_hostik_pending';
@@ -310,30 +312,7 @@ export class ImageHostService {
      * Matches logic from `get_full_size_picture_urls`
      */
     static getFullSizeUrl(url: string): string {
-        let newUrl = url;
-
-        if (url.match(/(?:^|https?:\/\/)[ti]\.hdbits\.org\//i)) {
-            // HDB blocks hotlinking from the public thumbnail host. Match the
-            // legacy flow by pointing the local downloader at the original CDN.
-            newUrl = newUrl
-                .replace(/https?:\/\/t\.hdbits\.org\//i, 'https://i.hdbits.org/')
-                .replace(/\.jpg(\?[^\s\]]*)?$/i, '.png$1');
-        } else if (url.match(/imgbox/)) {
-            // Legacy: thumbs2 -> images2, *_t.ext -> *_o.ext (jpg/png/gif)
-            newUrl = url.replace('thumbs2', 'images2');
-            newUrl = newUrl.replace(/_t\.(png|jpg|jpeg|gif)(\?|$)/i, (_m, ext, tail) => `_o.${ext}${tail || ''}`);
-            newUrl = newUrl.replace('t.png', 'o.png'); // extra fallback for older patterns
-        } else if (url.match(/pixhost/)) {
-            newUrl = url.replace('//t', '//img').replace('thumbs', 'images');
-        } else if (url.match(/shewang.net|pterclub.net|img4k.net|img.hdhome.org|img.hdchina.org/)) {
-            newUrl = url.replace(/th.png/, 'png').replace(/md.png/, 'png');
-        } else if (url.match(/beyondhd.co\/(images|cache)/)) {
-            newUrl = url.replace(/th.png/, 'png').replace(/md.png/, 'png').replace('/t/', '/i/');
-        } else if (url.match(/tu.totheglory.im/)) {
-            newUrl = url.replace(/_thumb.png/, '.png');
-        }
-
-        return newUrl;
+        return getFullSizeImageUrl(url);
     }
 
     static isHdbImageUrl(url: string): boolean {
