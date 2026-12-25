@@ -19,7 +19,7 @@ export class PageEnhancerService {
         if (url.match(/^https?:\/\/passthepopcorn\.me\/torrents\.php/i)) {
             if (settings.ptpShowGroupName) {
                 try {
-                    this.injectPTPGroupNames(settings.ptpNameLocation || 1);
+                    this.injectPTPGroupNames(settings.ptpNameLocation ?? 1);
                 } catch (err) {
                     console.error('[Auto-Feed][PTP] GroupName inject error:', err);
                 }
@@ -82,7 +82,7 @@ export class PageEnhancerService {
             if (locationFlag === 1) {
                 $target.append(`<span class="autofeed-group-split">${delimiter}</span>`).append(`<span class="autofeed-group-name">${formatText(groupname, color)}</span>`);
             } else {
-                $target.prepend(`<span class="autofeed-group-name">${formatText(groupname, color)}</span>`).prepend(`<span class="autofeed-group-split">${delimiter}</span>`);
+                $target.prepend(`<span class="autofeed-group-split">${delimiter}</span>`).prepend(`<span class="autofeed-group-name">${formatText(groupname, color)}</span>`);
             }
         };
 
@@ -542,7 +542,7 @@ export class QuickSearchService {
             const node = $(`<span class="autofeed-group-name" style="font-weight:bold; color:#20B2AA;">${g}</span>`);
             const delimiter = $('<span class="autofeed-group-split"> / </span>');
             if (locationFlag === 0) {
-                container.prepend(node).prepend(delimiter);
+                container.prepend(delimiter).prepend(node);
             } else {
                 container.append(delimiter).append(node);
             }
@@ -609,7 +609,7 @@ export class QuickSearchService {
                 if (settings.ptpShowGroupName) {
                     const groupFromMap = tid ? groupMap[tid] : '';
                     const groupname = groupFromMap || getGroupName(name, $row.text());
-                    addGroupName($container, groupname, settings.ptpNameLocation || 1);
+                    addGroupName($container, groupname, settings.ptpNameLocation ?? 1);
                 }
             });
 
@@ -621,7 +621,7 @@ export class QuickSearchService {
                 if (!tid) return;
                 if (settings.ptpShowGroupName) {
                     const groupname = groupMap[tid] || getGroupName($link.attr('title') || '', $link.closest('tr').text());
-                    addGroupName($link, groupname, settings.ptpNameLocation || 1);
+                    addGroupName($link, groupname, settings.ptpNameLocation ?? 1);
                 }
                 const imdbId = imdbMap[tid];
                 if (!imdbId) return;

@@ -8,6 +8,17 @@ Auto-Feed helps prepare a torrent release for another supported tracker. From a 
 
 Many users know Auto-Feed from the original script by tomorrow505. This refactor was developed together with the original author to make the familiar cross-site workflow easier to maintain and extend. It organizes tracker adapters, metadata extraction, form filling, image tools and remote-client features into clearer modules. Support and available fields vary by site, and some smaller trackers and edge cases are still being adapted. When reporting a problem, include the source and destination tracker names; do not share passkeys or client credentials.
 
+## Moving settings from the original Auto-Feed
+
+1. Install this version and keep **both** the original and the new script enabled in Tampermonkey.
+2. On any torrent page, click **脚本设置** (script settings) in the original forwarding bar.
+3. Click the green **Import into the new Auto-Feed** button at the top of that page (shown in Chinese as 导入到新版 Auto-Feed), review the listed changes and confirm.
+4. Reload a torrent page to check, then **turn off the original script** so the two do not run together.
+
+Remote clients are imported separately: press **Alt+S**, open Remote clients and use Import JSON with your original file. Import before deleting the original script, because its settings usually cannot be recovered afterwards.
+
+If nothing appears on tracker pages after installing: right-click the Tampermonkey icon, choose Manage Extension, turn on **Allow User Scripts**, then reload the page.
+
 ## Main features
 
 - **Cross-site forwarding & smart site filtering:** Choose a destination from a source torrent page to prepare its upload form. The forwarding bar automatically separates music, movie, TV, book, and game trackers by default (keeping `PTP ↔ BTN` miniseries overlap), with a one-click toggle to reveal other sites.
@@ -28,6 +39,14 @@ For Tik’s `Film Aspect Ratio` field, Auto-Feed tries IMDb and Wikidata automat
 ## Recent Changes
 
 Full release notes are available on [GitHub Releases](https://github.com/Gawain12/auto_feed_js/releases) and in [CHANGELOG.md](https://github.com/Gawain12/auto_feed_js/blob/refactor-dev/CHANGELOG.md).
+
+### v5.2.2
+- Added one-click import of settings from the original Auto-Feed.
+- Fixed the PTP group name position "Before" having no effect; CHD now supports regional backup domains.
+
+### v5.2.1
+- Security fix: saving settings no longer exposes them to the current web page. All users should update.
+- TV releases now open the TV upload form on AvistaZ / CinemaZ / PrivateHD; fixed single episodes detected as season packs and autofill overwriting manual edits.
 
 ### v5.2.0
 - **+126 new trackers (155 total)**: Live-verified two-way music forwarding across `RED`, `OPS`, `DIC`, and `OpenCD` (with single/multi-disc CD `.log` transfer); added and verified `BTN`, `AvistaZ` / `CinemaZ` / `PrivateHD`, `CG`, `HDT`, `FileList`, `bib`, `jpop`, `lztr`, plus `HDChina`, `PThome`, `BTSchool`, `HDArea`, `HDTime`, `HDDolby`, `TCCF`, `HDfans`, `TLFbits`, and `FRDS`. Aligned all active legacy trackers (110 untested smaller sites stay collapsed under Experimental).

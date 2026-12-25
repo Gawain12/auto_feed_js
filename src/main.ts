@@ -1,5 +1,6 @@
 import { SiteManager } from './core/SiteManager';
 import { mountUI } from './ui/mount';
+import { LegacySettingsImportService } from './services/LegacySettingsImportService';
 import './common/jquery';
 import $ from 'jquery';
 import pkg from '../package.json';
@@ -11,6 +12,7 @@ import pkg from '../package.json';
     console.log(`[Auto-Feed] v${pkg.version} initializing...`);
 
     mountUI();
+    LegacySettingsImportService.tryInject();
 
     const manager = new SiteManager();
     await manager.run();

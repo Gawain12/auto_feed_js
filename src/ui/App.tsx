@@ -612,6 +612,10 @@ export const App = () => {
                                 <div>{t.languageHelp}</div>
                                 <div>{t.optionalEnhancementsHelp}</div>
                             </div>
+                            <div className="af-card">
+                                <div className="af-card-header">{t.legacyImport}</div>
+                                <div style={{ padding: '12px 16px', color: '#4b5563', fontSize: '12px', lineHeight: '1.7', whiteSpace: 'pre-line' }}>{t.legacyImportHelp}</div>
+                            </div>
                             {/* 1. Page Features (Most frequent) */}
                             <div className="af-card">
                                 <div className="af-card-header">{t.pageFeatures}</div>
@@ -699,6 +703,9 @@ export const App = () => {
                                         <option value="https://ptchdbits.co/">ptchdbits.co</option>
                                         <option value="https://ptchdbits.org/">ptchdbits.org</option>
                                         <option value="https://chddiy.xyz/">chddiy.xyz</option>
+                                        {/^https:\/\/\w+\.chddiy\.xyz\/$/.test(settings.chdBaseUrl) && (
+                                            <option value={settings.chdBaseUrl}>{settings.chdBaseUrl.slice(8, -1)}</option>
+                                        )}
                                     </select>
                                 </div>
                                 <div className="af-row">

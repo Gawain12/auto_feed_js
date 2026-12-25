@@ -19,7 +19,7 @@ export interface QuickSearchRenderOptions {
     separator?: string;
 }
 
-const LEGACY_DEFAULT_SEARCH_TEMPLATES: string[] = [
+export const LEGACY_DEFAULT_SEARCH_TEMPLATES: string[] = [
     '<a href="https://passthepopcorn.me/torrents.php?searchstr={imdbid}" target="_blank">PTP</a>',
     '<a href="https://broadcasthe.net/torrents.php?action=advanced&imdb={imdbid}" target="_blank">BTN</a>',
     '<a href="https://hdbits.org/browse.php?search={imdbid}" target="_blank">HDB</a>',
@@ -300,6 +300,8 @@ export const renderQuickSearchHtml = (
     const style = `${borderCss} ${fontSizeCss}`.trim();
     const separator = options?.separator ?? ' | ';
     const linkStyle = options?.linkColor ? ` style="color:${options.linkColor}"` : '';
-    const links = items.map((it) => `<a href="${it.url}" target="_blank"${linkStyle}>${it.name}</a>`).join(separator);
+    // Saved lines may already contain entities such as `&amp;`, so `&` is left alone.
+    const esc = (s: string) => s.replace(/[<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const links = items.map((it) => `<a href="${esc(it.url)}" target="_blank"${linkStyle}>${esc(it.name)}</a>`).join(separator);
     return `<div${align} style="${style}" class="${className}"><font color="${fontColor}">${label}${links}</font></div>`;
 };
