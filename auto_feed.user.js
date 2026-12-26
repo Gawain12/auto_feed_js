@@ -2,7 +2,7 @@
 // @name            Auto-Feed｜PT一键转种助手（重构版）
 // @name:en         Auto-Feed Refactored｜PT Cross-Site Torrent Assistant
 // @namespace       https://github.com/tomorrow505/auto_feed_js
-// @version         5.2.3
+// @version         5.2.4
 // @author          tomorrow505, Gawain
 // @description     原版 Auto-Feed（tomorrow505）的重构版。支持跨站一键转种、自动填写标题与简介、媒体信息和图片处理，并支持快速搜索与远程推送。
 // @description:en  A refactored version of the original Auto-Feed by tomorrow505. Supports cross-site torrent forwarding, automatic form filling, media information and image handling, quick search, and remote pushing.
@@ -7391,6 +7391,7 @@ ${imgInfo}`;
     const BOLD_TAGS = /* @__PURE__ */ new Set(["b", "strong"]);
     const SITE_NOTICE = /温馨提示|郑重声明|您的保种|商业盈利|相关推荐|自动发布|仅供测试宽带|不用保种|本站仅负责连接|感谢发布者|转载请注意礼节/;
     const MEDIA_INFO = /Unique ID|Complete name|DISC INFO|Disc Title|Disc Label|\.MPLS|RELEASE.NAME/i;
+    const SUMMARY_TABLE_SITES = /* @__PURE__ */ new Set(["PTer", "FRDS", "Audiences"]);
     function htmlToBBCode(element, site) {
       var _a2;
       if (!element)
@@ -7503,8 +7504,6 @@ ${imgInfo}`;
         case "pre":
           return wrap("code", children());
         case "br": {
-          if (ctx.site === "CMCT")
-            return "";
           const next = el.nextSibling;
           return (next == null ? void 0 : next.nodeType) === TEXT_NODE && /^[ \t]*\r?\n/.test(next.textContent || "") ? "" : "\n";
         }
@@ -7512,6 +7511,8 @@ ${imgInfo}`;
           if (/u2\.dmhy/i.test(host))
             return "";
           if (/nexushd/i.test(host) && has("mediainfotabletable"))
+            return "";
+          if (SUMMARY_TABLE_SITES.has(ctx.site || "") && /^\s*General/i.test(el.textContent || "") && !MEDIA_INFO.test(el.textContent || ""))
             return "";
           return /totheglory|bwtorrents/i.test(host) ? quote(children()) : children();
         }
@@ -7528,12 +7529,21 @@ ${children()}
         case "p":
           if (/totheglory/i.test(host))
             return "";
+          if (has("peer"))
+            return `${children()}
+`;
           return /hdroute/i.test(host) && has("quoted") ? quote(children()) : `
 ${applyStyles(el, children())}
 `;
         case "div": {
           if (has("codetop") || el.id === "formatMediainfo")
             return "";
+          if (has("mi-card")) {
+            const raw = el.querySelector(".mi-card__raw");
+            return raw ? `
+${quote(walk(raw, ctx).replace(/\[\/?(?:font|size|color)[^\]]*\]/gi, ""))}
+` : "";
+          }
           if (has("codemain")) {
             const content = children();
             return el.querySelector("table, fieldset") ? `
@@ -8050,8 +8060,7 @@ ${applyStyles(el, children())}
         });
       });
       const visible = (selector) => {
-        const icon = Array.from(document.querySelectorAll(selector)).pop();
-        return !!icon && getComputedStyle(icon).display !== "none";
+        return Array.from(document.querySelectorAll(selector)).some((icon) => !icon.closest("#ksearchboxmain") && icon.getClientRects().length > 0);
       };
       if (visible("a.chs_tag-gy"))
         tags.gy = true;
@@ -8112,7 +8121,7 @@ ${applyStyles(el, children())}
         if (!root)
           return "";
         const candidates = Array.from(
-          root.querySelectorAll("fieldset, blockquote, pre, code, .spoiler-content, .codemain, .spoiler_body, .code")
+          root.querySelectorAll("fieldset, blockquote, pre, code, .spoiler-content, .codemain, .spoiler_body, .code, .mi-card__raw")
         );
         const hits = candidates.map((el) => textWithLineBreaks(el).replace(/\u00a0/g, " ").replace(/\r/g, "").trim()).map((text) => text.replace(/^引用\s*/i, "").replace(/^quote\s*/i, "").trim()).filter((text) => text.length > 40).filter((text) => /(DISC INFO:|\.MPLS|Disc Title|Disc Label|Video Codec|Unique ID|^General\s*$|Complete name|Format\s*:)/im.test(text));
         hits.sort((a2, b) => b.length - a2.length);
@@ -8139,7 +8148,7 @@ ${applyStyles(el, children())}
           cleanDescrEl = descrEl;
         }
       }
-      let description = cleanDescrEl ? htmlToBBCode(cleanDescrEl) : "";
+      let description = cleanDescrEl ? htmlToBBCode(cleanDescrEl, config.name) : "";
       let fullMediaInfo = extractStructuredMediaInfo(cleanDescrEl);
       if (!fullMediaInfo) {
         const externalMi = [".mediainfo-container .mediainfo-full pre", ".nexus-media-info-raw pre", ".nexus-media-info-raw", "#kmediainfo"].map((selector) => document.querySelector(selector)).map((el) => el ? textWithLineBreaks(el).replace(/\u00a0/g, " ").trim() : "").find(Boolean) || "";
@@ -8396,7 +8405,7 @@ ${body}`.trim();
           if (!MEDIAINFO_TEXT.test(body))
             return block;
           return covered(body) ? imagesOf(body) : block;
-        }).replace(/ +\n/g, "\n");
+        }).replace(/\[(font|size|color|b|i|u)(?:=[^\]]*)?\]\s*\[\/\1\]/gi, "").replace(/ +\n/g, "\n");
         if (meta.sourceSite === "Audiences" || meta.sourceSite === "HDHome")
           description = description.replace(/\[\/?font[^\]]*\]/gi, "");
       } else if (MEDIAINFO_TAG_TARGETS.has(site) && blocks.length) {
@@ -29655,7 +29664,7 @@ ${rest}`.trim();
       if (options == null ? void 0 : options.hasExternalLink) {
         extra = stripLeadingPtgenBlock(extra);
       }
-      extra = extra.replace(/\[quote\]\s*\[\/quote\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
+      extra = extra.replace(/\[(quote|font|size|color|b|i|u)(?:=[^\]]*)?\]\s*\[\/\1\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
       return extra;
     };
     const setCmctDescrValue = (value) => {
@@ -29718,9 +29727,9 @@ ${rest}`.trim();
       let t2 = (raw || "").trim();
       if (!t2)
         return "";
-      t2 = t2.replace(/DDP/gi, "DD+").replace(/DTS[- .]?HD[\s-]?(?:Master\s*Audio|MA)/gi, "DTS-HD MA").replace(/DTS[- .]?HD[\s-]?(?:High\s*Resolution|HRA?|HR)/gi, "DTS-HD HR").replace(/([A-Za-z0-9])[ ]+-(?=[A-Za-z0-9])/g, "$1-").replace(/-(?=[A-Za-z0-9])/g, "-");
+      t2 = t2.replace(/DTS[- .]?HD[\s-]?(?:Master\s*Audio|MA)/gi, "DTS-HD MA").replace(/DTS[- .]?HD[\s-]?(?:High\s*Resolution|HRA?|HR)/gi, "DTS-HD HR").replace(/([A-Za-z0-9])[ ]+-(?=[A-Za-z0-9])/g, "$1-").replace(/-(?=[A-Za-z0-9])/g, "-");
       t2 = t2.replace(
-        /(DD\+|DD|AAC|TrueHD|DTS-HD MA|DTS-HD HR|DTS|LPCM|FLAC)\s*[. ]\s*(7\.1|5\.1|2\.0|1\.0)/gi,
+        /(DDP|DD\+|DD|AAC|TrueHD|DTS-HD MA|DTS-HD HR|DTS|LPCM|FLAC)\s*[. ]\s*(7\.1|5\.1|2\.0|1\.0)/gi,
         "$1 $2"
       );
       t2 = t2.replace(/\s*-\s*/g, "-").replace(/\s+/g, ".").replace(/\.{2,}/g, ".");
@@ -41720,7 +41729,7 @@ ${describeChanges(changes, text).join("\n")}`))
       }
     }
     __publicField(LegacySettingsImportService, "BOX_ID", "autofeed-legacy-import");
-    const scriptVersion = typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.3";
+    const scriptVersion = typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version) || "5.2.4";
     const App = () => {
       const [isOpen, setIsOpen] = d(false);
       const [activeTab, setActiveTab] = d("dashboard");
@@ -43597,7 +43606,7 @@ ${lines.join("\n")}`))
     };
     const name = "auto-feed-refactor";
     const author = "tomorrow505, Gawain";
-    const version = "5.2.3";
+    const version = "5.2.4";
     const type = "module";
     const scripts = {
       dev: "node scripts/dev-full.js --watch",
