@@ -40,6 +40,11 @@ Auto-Feed 用于在支持的 PT 站点之间整理和转发种子信息：从种
 
 完整更新记录见 [GitHub Releases](https://github.com/Gawain12/auto_feed_js/releases) 与 [CHANGELOG.md](https://github.com/Gawain12/auto_feed_js/blob/refactor-dev/CHANGELOG.md)。
 
+### v5.2.4
+- 修复从 CMCT 转发时演员等内容挤成一行、简介多出空行的问题（v5.2.3 引入）。
+- 修复从 PTer 转发时误勾「粤语」、简介混入 MediaInfo 摘要的问题，并适配 Audiences 新版详情页。
+- 转发到 CMCT 时标题保留 DDP 写法。
+
 ### v5.2.3
 - 新增导出 / 导入全部设置、站点拖动排序、一键打开常用站点。
 - 补齐 60 多个中文站的专属标签，修正简介、MediaInfo、截图、标题和下拉选项的填写。

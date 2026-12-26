@@ -57,7 +57,7 @@ export const buildCmctExtraDescr = (
     }
 
     extra = extra
-        .replace(/\[quote\]\s*\[\/quote\]/gi, '')
+        .replace(/\[(quote|font|size|color|b|i|u)(?:=[^\]]*)?\]\s*\[\/\1\]/gi, '')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
 
@@ -123,17 +123,16 @@ const checkInput = (selector: string, checked: boolean) => {
     el.dispatchEvent(new Event('input', { bubbles: true }));
 };
 
-const buildCmctTitle = (raw: string) => {
+export const buildCmctTitle = (raw: string) => {
     let t = (raw || '').trim();
     if (!t) return '';
     t = t
-        .replace(/DDP/gi, 'DD+')
         .replace(/DTS[- .]?HD[\s-]?(?:Master\s*Audio|MA)/gi, 'DTS-HD MA')
         .replace(/DTS[- .]?HD[\s-]?(?:High\s*Resolution|HRA?|HR)/gi, 'DTS-HD HR')
         .replace(/([A-Za-z0-9])[ ]+-(?=[A-Za-z0-9])/g, '$1-')
         .replace(/-(?=[A-Za-z0-9])/g, '-');
     t = t.replace(
-        /(DD\+|DD|AAC|TrueHD|DTS-HD MA|DTS-HD HR|DTS|LPCM|FLAC)\s*[. ]\s*(7\.1|5\.1|2\.0|1\.0)/gi,
+        /(DDP|DD\+|DD|AAC|TrueHD|DTS-HD MA|DTS-HD HR|DTS|LPCM|FLAC)\s*[. ]\s*(7\.1|5\.1|2\.0|1\.0)/gi,
         '$1 $2'
     );
     t = t.replace(/\s*-\s*/g, '-').replace(/\s+/g, '.').replace(/\.{2,}/g, '.');

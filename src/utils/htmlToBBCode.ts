@@ -6,6 +6,8 @@ const BOLD_TAGS = new Set(['b', 'strong']);
 const SITE_NOTICE = /温馨提示|郑重声明|您的保种|商业盈利|相关推荐|自动发布|仅供测试宽带|不用保种|本站仅负责连接|感谢发布者|转载请注意礼节/;
 const MEDIA_INFO = /Unique ID|Complete name|DISC INFO|Disc Title|Disc Label|\.MPLS|RELEASE.NAME/i;
 
+const SUMMARY_TABLE_SITES = new Set(['PTer', 'FRDS', 'Audiences']);
+
 /** Convert a description to BBCode. `site` turns on that site's line-break quirks. */
 export function htmlToBBCode(element: Element | null, site?: string): string {
     if (!element) return '';
@@ -112,7 +114,6 @@ function walk(node: Node, ctx: WalkContext): string {
         case 'pre':
             return wrap('code', children());
         case 'br': {
-            if (ctx.site === 'CMCT') return '';
             // NexusPHP writes `<br />` followed by a line feed: count that pair as one line break.
             const next = el.nextSibling;
             return next?.nodeType === TEXT_NODE && /^[ \t]*\r?\n/.test(next.textContent || '') ? '' : '\n';
@@ -120,6 +121,8 @@ function walk(node: Node, ctx: WalkContext): string {
         case 'table': {
             if (/u2\.dmhy/i.test(host)) return '';
             if (/nexushd/i.test(host) && has('mediainfotabletable')) return '';
+            // These sites draw a MediaInfo summary table next to the full report.
+            if (SUMMARY_TABLE_SITES.has(ctx.site || '') && /^\s*General/i.test(el.textContent || '') && !MEDIA_INFO.test(el.textContent || '')) return '';
             return /totheglory|bwtorrents/i.test(host) ? quote(children()) : children();
         }
         case 'td':
@@ -131,10 +134,17 @@ function walk(node: Node, ctx: WalkContext): string {
             return `\n${children()}\n`;
         case 'p':
             if (/totheglory/i.test(host)) return '';
+            // CMCT wraps every line of its film info in one of these.
+            if (has('peer')) return `${children()}\n`;
             return /hdroute/i.test(host) && has('quoted') ? quote(children()) : `\n${applyStyles(el, children())}\n`;
         case 'div': {
             // NexusPHP code box: a "代码" title bar followed by the content.
             if (has('codetop') || el.id === 'formatMediainfo') return '';
+            // Audiences: a card with a title bar, a summary panel and the original report. Keep the report.
+            if (has('mi-card')) {
+                const raw = el.querySelector('.mi-card__raw');
+                return raw ? `\n${quote(walk(raw, ctx).replace(/\[\/?(?:font|size|color)[^\]]*\]/gi, ''))}\n` : '';
+            }
             if (has('codemain')) {
                 const content = children();
                 return el.querySelector('table, fieldset') ? `\n${content}\n` : `\n${quote(content)}\n`;

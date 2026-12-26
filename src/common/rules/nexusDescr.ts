@@ -66,6 +66,8 @@ export function buildNexusContent(
                 if (!MEDIAINFO_TEXT.test(body)) return block;
                 return covered(body) ? imagesOf(body) : block;
             })
+            // The report may have been the only thing inside a font tag.
+            .replace(/\[(font|size|color|b|i|u)(?:=[^\]]*)?\]\s*\[\/\1\]/gi, '')
             .replace(/ +\n/g, '\n');
         if (meta.sourceSite === 'Audiences' || meta.sourceSite === 'HDHome') description = description.replace(/\[\/?font[^\]]*\]/gi, '');
     } else if (MEDIAINFO_TAG_TARGETS.has(site) && blocks.length) {

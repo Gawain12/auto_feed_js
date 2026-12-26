@@ -41,8 +41,9 @@ function readSourceTags(): Record<string, boolean> {
         });
     });
     const visible = (selector: string) => {
-        const icon = Array.from(document.querySelectorAll<HTMLElement>(selector)).pop();
-        return !!icon && getComputedStyle(icon).display !== 'none';
+        // The collapsed search box on the same page lists every tag there is.
+        return Array.from(document.querySelectorAll<HTMLElement>(selector))
+            .some((icon) => !icon.closest('#ksearchboxmain') && icon.getClientRects().length > 0);
     };
     if (visible('a.chs_tag-gy')) tags.gy = true;
     if (visible('a.chs_tag-yy')) tags.yy = true;
@@ -101,7 +102,7 @@ export async function parseNexus(config: SiteConfig, currentUrl: string): Promis
     const extractStructuredMediaInfo = (root: Element | null): string => {
         if (!root) return '';
         const candidates = Array.from(
-            root.querySelectorAll('fieldset, blockquote, pre, code, .spoiler-content, .codemain, .spoiler_body, .code')
+            root.querySelectorAll('fieldset, blockquote, pre, code, .spoiler-content, .codemain, .spoiler_body, .code, .mi-card__raw')
         ) as HTMLElement[];
         const hits = candidates
             .map((el) => textWithLineBreaks(el).replace(/\u00a0/g, ' ').replace(/\r/g, '').trim())
@@ -142,7 +143,7 @@ export async function parseNexus(config: SiteConfig, currentUrl: string): Promis
         }
     }
 
-    let description = cleanDescrEl ? htmlToBBCode(cleanDescrEl) : '';
+    let description = cleanDescrEl ? htmlToBBCode(cleanDescrEl, config.name) : '';
     let fullMediaInfo = extractStructuredMediaInfo(cleanDescrEl);
     if (!fullMediaInfo) {
         const externalMi =

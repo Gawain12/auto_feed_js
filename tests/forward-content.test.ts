@@ -9,6 +9,7 @@ import { normalizeMeta } from '../src/common/rules/normalize';
 import { resolveNexusProfileValues } from '../src/common/rules/nexusProfile';
 import { countAudioTracks, formatTitleForSite } from '../src/common/rules/siteTitle';
 import { getReleaseTeam, withThanks } from '../src/common/rules/teams';
+import { buildCmctTitle } from '../src/trackers/nexus/CMCT';
 import { NEXUS_FILL_PROFILES } from '../src/config/nexus_profiles';
 
 const meta = (patch: Partial<TorrentMeta> = {}): TorrentMeta => ({
@@ -212,4 +213,15 @@ test('language and subtitle fields do not decide the region', () => {
 test('dotted DTS-HD names keep their channels before the audio count', () => {
     const { title } = normalizeMeta(meta({ title: 'Movie 2024 1080p BluRay DTS-HD.MA.5.1 x264-GRP', type: '电影', description: quote(mi('a.mkv', '1', 2)) }), 'MTeam');
     assert.match(title, /DTS-HD.MA 5\.1 2Audio x264/);
+});
+
+test('CMCT titles use dots and keep the DDP spelling of the site', () => {
+    assert.equal(buildCmctTitle('Show S01 2026 2160p WEB-DL H.265 DV DDP5.1 Atmos-GRP@ADWeb'), 'Show.S01.2026.2160p.WEB-DL.H.265.DV.DDP5.1.Atmos-GRP@ADWeb');
+    assert.equal(buildCmctTitle('Movie 2026 1080p WEB-DL DDP 5.1 H.264-GRP'), 'Movie.2026.1080p.WEB-DL.DDP.5.1.H.264-GRP');
+});
+
+test('a font tag that only held the MediaInfo goes with it', () => {
+    const { description } = buildNexusContent(
+        meta({ description: `${intro}\n[font=Courier]${quote(mi('Movie.mkv', '111'))}\n[/font]\n${shot}` }), 'QingWa', { mediaInfo: true, screenshots: false });
+    assert.doesNotMatch(description, /\[\/?font/);
 });

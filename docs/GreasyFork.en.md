@@ -40,6 +40,11 @@ For Tik’s `Film Aspect Ratio` field, Auto-Feed tries IMDb and Wikidata automat
 
 Full release notes are available on [GitHub Releases](https://github.com/Gawain12/auto_feed_js/releases) and in [CHANGELOG.md](https://github.com/Gawain12/auto_feed_js/blob/refactor-dev/CHANGELOG.md).
 
+### v5.2.4
+- Fix cast lists merged onto one line and extra blank lines when forwarding from CMCT (introduced in v5.2.3).
+- Fix the Cantonese tag being ticked by mistake and MediaInfo summary text ending up in descriptions when forwarding from PTer; support the new Audiences details page.
+- Keep `DDP` in titles when forwarding to CMCT.
+
 ### v5.2.3
 - Export and import all settings, drag sites to reorder them, and open all favorite sites in one click.
 - Fill the site-specific tags of 60+ Chinese trackers, and correct how descriptions, MediaInfo, screenshots, titles and dropdowns are filled.
